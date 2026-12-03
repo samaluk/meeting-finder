@@ -1,28 +1,21 @@
-import { Scene } from "foldkit/test";
+import { Command } from "@effect/ui";
+import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
+import { Locator } from "@effect/ui/testing";
+import { it as effectIt } from "@effect/vitest";
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import type {
   MeetingCandidate,
   ResolvedSearchAudience,
   ResolvedParticipant,
 } from "../src/contracts.js";
-import {
-  Config,
-  Message,
-  Resolve,
-  Search,
-  initial,
-  isLoading,
-  update,
-  type Model,
-} from "../web/app.js";
-import { view } from "../web/view.js";
+import { Message, LoadMeetingData, initial, isLoading, update, type Model } from "../web/app.js";
+import { MeetingFinder } from "../web/component.js";
 
-const commandNamed = (
-  commands:
-    | ReadonlyArray<{ readonly name: string; readonly args?: Record<string, unknown> }>
-    | undefined,
-  name: string,
-) => commands?.find((command) => command.name === name);
+const commandArgs = (transition: ReturnType<typeof update>, name = LoadMeetingData.name) => {
+  const command = transition.commands?.find((command) => command.name === name);
+  return command && "args" in command ? (command.args as Record<string, unknown>) : undefined;
+};
 
 const person = (id: string, required = true): ResolvedParticipant => ({
   id,
@@ -78,117 +71,150 @@ const audience: ResolvedSearchAudience = {
 };
 
 describe("web audience and results views", () => {
-  it("filters by accent-insensitive name and still applies bulk changes to everyone", () => {
-    const cancelled = Message.Cancelled();
-    const resolveInterrupts = Scene.Command.resolveAllExact(
-      [Config.Interrupt(() => cancelled), cancelled],
-      [Resolve.Interrupt(() => cancelled), cancelled],
-      [Search.Interrupt(() => cancelled), cancelled],
-    );
-    Scene.scene(
-      { update, view },
-      Scene.given({
-        ...initial,
-        people: [person("hidden@example.test"), { ...person("jose@example.test"), name: "José" }],
-      }),
-      Scene.type(Scene.label("Filter people"), "JOSE"),
-      Scene.expect(Scene.text("Person · 1 of 2")).toExist(),
-      Scene.expect(Scene.label("hidden@example.test is required")).toBeAbsent(),
-      Scene.expect(Scene.label("José is required")).toBeChecked(),
-      Scene.expect(Scene.selector("details.working-rules")).not.toHaveAttr("open"),
-      Scene.click(Scene.role("button", { name: "All optional" })),
-      resolveInterrupts,
-      Scene.expect(Scene.text("2 people · 0 required · 2 optional")).toExist(),
-      Scene.click(Scene.role("button", { name: "Remove José" })),
-      resolveInterrupts,
-      Scene.expect(Scene.text("No one matches this filter")).toExist(),
-      Scene.type(Scene.label("Filter people"), "HIDDEN@"),
-      Scene.expect(Scene.label("hidden@example.test is required")).not.toBeChecked(),
-    );
-  });
+  effectIt.effect("controls source and attendance selections through native form events", () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(MeetingFinder, {});
+      const sourceType = HtmlLocator.role("combobox", { name: "Source type" });
+      const attendance = HtmlLocator.role("combobox", { name: "Attendance for p1@example.test" });
+      const required = HtmlLocator.role("checkbox", { name: "p1@example.test is required" });
+      scene
+        .given({ ...initial, request: { _tag: "Idle" }, people: [person("p1@example.test")] })
+        .change(sourceType, "google_group")
+        .expect(sourceType)
+        .toHaveValue("google_group")
+        .expect(HtmlLocator.label("Source reference"))
+        .toHaveAttribute("placeholder", "Space or group")
+        .change(attendance, "percentage")
+        .expect(attendance)
+        .toHaveValue("percentage")
+        .type(HtmlLocator.label("Percent for p1@example.test"), "75")
+        .expect(HtmlLocator.label("Percent for p1@example.test"))
+        .toHaveValue("75")
+        .click(required)
+        .expect(required)
+        .toBeChecked(false);
+    }),
+  );
 
-  it("distinguishes an unsearched audience, an empty search, and a valid proposal", () => {
-    const model = { ...initial, people: [person("p1@example.test")] };
-    const result = {
-      audience,
-      timeZone: "UTC",
-      searchedAt: "2030-01-07T00:00:00Z",
-      candidates: [],
-      blockedAlternatives: [],
-      evaluatedCount: 1,
-      validCount: 0,
-      calendarsWithErrors: [],
-    };
-    Scene.scene(
-      { update, view },
-      Scene.given(model),
-      Scene.expect(Scene.text("Resolve an audience, then search to see ranked times")).toExist(),
-      Scene.given({ ...model, searchResult: result }),
-      Scene.expect(Scene.text("No interval in this window meets the rules")).toExist(),
-      Scene.given({
-        ...model,
-        searchResult: { ...result, candidates: [candidate], validCount: 1 },
-      }),
-      Scene.expect(Scene.role("button", { name: "Copy proposal" })).toExist(),
-      Scene.expect(Scene.text("No interval in this window meets the rules")).toBeAbsent(),
-    );
-  });
+  effectIt.effect("filters by accent-insensitive name and applies bulk changes to everyone", () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(MeetingFinder, {});
+      scene
+        .given({
+          ...initial,
+          request: { _tag: "Idle" },
+          people: [person("hidden@example.test"), { ...person("jose@example.test"), name: "José" }],
+        })
+        .type(HtmlLocator.label("Filter people"), "JOSE")
+        .expect(Locator.text("Person · 1 of 2"))
+        .toExist()
+        .expect(HtmlLocator.label("hidden@example.test is required"))
+        .toBeAbsent()
+        .expect(HtmlLocator.label("José is required"))
+        .toBeChecked()
+        .expect(Locator.className("working-rules"))
+        .toHaveAttribute("open", false)
+        .click(HtmlLocator.role("button", { name: "All optional" }))
+        .expect(Locator.text("2 people · 0 required · 2 optional"))
+        .toExist()
+        .click(HtmlLocator.role("button", { name: "Remove José" }))
+        .expect(Locator.text("No one matches this filter"))
+        .toExist()
+        .type(HtmlLocator.label("Filter people"), "HIDDEN@")
+        .expect(HtmlLocator.label("hidden@example.test is required"))
+        .toBeChecked(false);
+    }),
+  );
 
-  it("shows blocked alternatives collapsed and never offers to copy them", () => {
-    const required = { ...person("p1@example.test"), name: "Organizer" };
-    const optional = person("p2@example.test", false);
-    const blocked: MeetingCandidate = {
-      ...candidate,
-      score: 50,
-      totalWeight: 2,
-      requiredConflicts: [required.id],
-      participants: candidate.participants.flatMap((observation) => [
-        { ...observation, participantId: optional.id },
-        {
-          ...observation,
-          state: "busy",
-          ruleSatisfied: false,
-          availableIntervals: [],
-          availableMinutes: 0,
-          longestAvailableMinutes: 0,
-          longestAvailablePercentage: 0,
-        },
-      ]),
-    };
-    Scene.scene(
-      { update, view },
-      Scene.given({
-        ...initial,
-        people: [required, optional],
-        searchResult: {
+  effectIt.effect(
+    "distinguishes an unsearched audience, an empty search, and a valid proposal",
+    () =>
+      Effect.gen(function* () {
+        const model = { ...initial, people: [person("p1@example.test")] };
+        const result = {
           audience,
           timeZone: "UTC",
           searchedAt: "2030-01-07T00:00:00Z",
           candidates: [],
-          blockedAlternatives: Array.from({ length: 6 }, () => blocked),
-          evaluatedCount: 6,
+          blockedAlternatives: [],
+          evaluatedCount: 1,
           validCount: 0,
           calendarsWithErrors: [],
-        },
+        };
+        const scene = yield* HtmlScene.make(MeetingFinder, {});
+        scene
+          .given(model)
+          .expect(Locator.text("Resolve an audience, then search to see ranked times"))
+          .toExist()
+          .given({ ...model, searchResult: result })
+          .expect(Locator.text("No interval in this window meets the rules"))
+          .toExist()
+          .given({ ...model, searchResult: { ...result, candidates: [candidate], validCount: 1 } })
+          .expect(Locator.inside(Locator.className("option"), Locator.tag("button")))
+          .toHaveText("Copy proposal")
+          .expect(Locator.text("No interval in this window meets the rules"))
+          .toBeAbsent();
       }),
-      Scene.expect(Scene.role("heading", { name: "Blocked alternatives" })).toExist(),
-      Scene.expectAll(Scene.all.text("Blocked by Organizer")).toHaveCount(5),
-      Scene.expectAll(Scene.all.selector("details.option")).toHaveCount(5),
-      Scene.expectAll(Scene.all.selector("details.option[open]")).toBeEmpty(),
-      Scene.expectAll(Scene.all.role("button", { name: "Copy proposal" })).toBeEmpty(),
-      Scene.expect(Scene.text("No interval in this window meets the rules")).toBeAbsent(),
-    );
-  });
+  );
+
+  effectIt.effect("shows blocked alternatives collapsed and never offers to copy them", () =>
+    Effect.gen(function* () {
+      const required = { ...person("p1@example.test"), name: "Organizer" };
+      const optional = person("p2@example.test", false);
+      const blocked: MeetingCandidate = {
+        ...candidate,
+        score: 50,
+        totalWeight: 2,
+        requiredConflicts: [required.id],
+        participants: candidate.participants.flatMap((observation) => [
+          { ...observation, participantId: optional.id },
+          {
+            ...observation,
+            state: "busy",
+            ruleSatisfied: false,
+            availableIntervals: [],
+            availableMinutes: 0,
+            longestAvailableMinutes: 0,
+            longestAvailablePercentage: 0,
+          },
+        ]),
+      };
+      const scene = yield* HtmlScene.make(MeetingFinder, {});
+      scene
+        .given({
+          ...initial,
+          people: [required, optional],
+          searchResult: {
+            audience,
+            timeZone: "UTC",
+            searchedAt: "2030-01-07T00:00:00Z",
+            candidates: [],
+            blockedAlternatives: Array.from({ length: 6 }, () => blocked),
+            evaluatedCount: 6,
+            validCount: 0,
+            calendarsWithErrors: [],
+          },
+        })
+        .expect(HtmlLocator.role("heading", { name: "Blocked alternatives" }))
+        .toExist()
+        .expect(Locator.text("Blocked by Organizer"))
+        .toHaveCount(5)
+        .expect(Locator.className("option"))
+        .toHaveCount(5)
+        .expect(Locator.and(Locator.className("option"), Locator.attr("open")))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.className("option"), Locator.tag("button")))
+        .toBeAbsent()
+        .expect(Locator.text("No interval in this window meets the rules"))
+        .toBeAbsent();
+    }),
+  );
 });
 
 describe("web update contract", () => {
-  it("interrupts config and in-flight requests when an edit invalidates them", () => {
+  it("interrupts the current config, resolve, or search when an edit invalidates it", () => {
     const result = update(initial, Message.ChangedRule({ field: "duration", value: "90" }));
-    expect(result.commands?.map((command) => command.name)).toEqual([
-      "Config.Interrupt",
-      "Resolve.Interrupt",
-      "Search.Interrupt",
-    ]);
+    expect(result.commands).toEqual([Command.interrupt(LoadMeetingData)]);
   });
 
   it("ignores stale resolve success and search errors after a rule edit", () => {
@@ -280,14 +306,7 @@ describe("web update contract", () => {
     };
     const removed = update(model, Message.RemovedSource({ index: 0 }));
     const search = update(removed.model, Message.ClickedSearch());
-    const started = update(
-      search.model,
-      Message.SearchCancelled({
-        revision: search.model.revision,
-        operation: search.model.operation,
-      }),
-    );
-    const body = commandNamed(started.commands, "Search")?.args?.body as Record<string, unknown>;
+    const body = commandArgs(search)?.body as Record<string, unknown>;
     expect(body.sources).toBeUndefined();
     const { memberships: _memberships, ...expected } = person("p1@example.test");
     expect(body.participants).toEqual([expected]);
@@ -304,17 +323,7 @@ describe("web update contract", () => {
     };
     const imported = update(model, Message.ClickedImport());
     expect(imported.model.people).toHaveLength(0);
-    const resolve = commandNamed(
-      update(
-        imported.model,
-        Message.ResolveCancelled({
-          revision: imported.model.revision,
-          operation: imported.model.operation,
-        }),
-      ).commands,
-      "Resolve",
-    );
-    expect(resolve?.args?.body).toMatchObject({
+    expect(commandArgs(imported)?.body).toMatchObject({
       participants: [expect.objectContaining({ id: "imported@example.test" })],
     });
     expect(imported.model.startDate).toBe("2030-01-01");
@@ -345,7 +354,7 @@ describe("web update contract", () => {
       people: [person("p1@example.test")],
     };
     const result = update(model, Message.ClickedDownload());
-    const text = result.commands?.[0]?.args?.text as string;
+    const text = commandArgs(result, "ExportSnapshot")?.text as string;
     const snapshot = JSON.parse(text) as {
       sources?: unknown;
       overrides?: unknown;
@@ -391,7 +400,7 @@ describe("web update contract", () => {
     expect(result.model.mode).toBe("demo");
     expect(result.model.people).toHaveLength(0);
     expect(result.commands ?? []).toHaveLength(1);
-    expect(result.commands?.[0]?.args?.body).toMatchObject({
+    expect(commandArgs(result)?.body).toMatchObject({
       participants: [{ id: "prepared@example.test", required: true, weight: 7 }],
     });
   });
@@ -415,20 +424,13 @@ describe("web update contract", () => {
       },
       Message.ClickedCopy({ index: 0 }),
     );
-    const text = result.commands?.[0]?.args?.text as string;
+    const text = commandArgs(result, "CopyProposal")?.text as string;
     expect(text).toContain("Conflicts: None");
     expect(text).toContain("Simulated: true");
   });
 
   it("retains search metadata, including evaluated and provider-error details", () => {
-    const clicked = update(initial, Message.ClickedSearch());
-    const running = update(
-      clicked.model,
-      Message.SearchCancelled({
-        revision: clicked.model.revision,
-        operation: clicked.model.operation,
-      }),
-    );
+    const running = update(initial, Message.ClickedSearch());
     const result = update(
       running.model,
       Message.ReceivedSearch({
@@ -465,7 +467,7 @@ describe("web update contract", () => {
       people: [person("p1@example.test")],
     };
     const downloaded = update(prepared, Message.ClickedDownload());
-    const text = downloaded.commands?.[0]?.args?.text as string;
+    const text = commandArgs(downloaded, "ExportSnapshot")?.text as string;
     const imported = update({ ...initial, snapshotDraft: text }, Message.ClickedImport());
     expect(imported.model.error).toBeNull();
     expect(imported.model).toMatchObject({
@@ -476,18 +478,7 @@ describe("web update contract", () => {
       step: 30,
       maxResults: 5,
     });
-    expect(
-      commandNamed(
-        update(
-          imported.model,
-          Message.ResolveCancelled({
-            revision: imported.model.revision,
-            operation: imported.model.operation,
-          }),
-        ).commands,
-        "Resolve",
-      )?.args?.body,
-    ).toEqual(JSON.parse(text));
+    expect(commandArgs(imported)?.body).toEqual(JSON.parse(text));
     expect(JSON.parse(text).participants[0].memberships).toBeUndefined();
   });
 
@@ -520,18 +511,7 @@ describe("web update contract", () => {
       Message.Configured({ config, mode: "demo", revision: 0, operation: 0 }),
     );
     const again = update(configured.model, Message.ClickedResolve());
-    expect(
-      commandNamed(
-        update(
-          again.model,
-          Message.ResolveCancelled({
-            revision: again.model.revision,
-            operation: again.model.operation,
-          }),
-        ).commands,
-        "Resolve",
-      )?.args?.body,
-    ).toMatchObject(config);
+    expect(commandArgs(again)?.body).toMatchObject(config);
   });
 });
 
@@ -547,29 +527,11 @@ describe("web request lifecycle", () => {
     validCount: 1,
     calendarsWithErrors: [],
   };
-  const startSearch = (model: Model = initial) => {
-    const clicked = update(model, Message.ClickedSearch());
-    return update(clicked.model, Message.SearchCancelled(token(clicked.model)));
-  };
+  const startSearch = (model: Model) => update(model, Message.ClickedSearch());
 
-  it("accepts only the matching acknowledgement, once, before starting a request", () => {
-    const clicked = update(initial, Message.ClickedResolve());
-    const wrong = update(clicked.model, Message.SearchCancelled(token(clicked.model)));
-    expect(wrong.model).toBe(clicked.model);
-    expect(wrong.commands ?? []).toHaveLength(0);
-    const premature = update(
-      clicked.model,
-      Message.Resolved({
-        ...token(clicked.model),
-        people: [person("premature@example.test")],
-      }),
-    );
-    expect(premature.model).toBe(clicked.model);
-    const started = update(clicked.model, Message.ResolveCancelled(token(clicked.model)));
-    expect(started.commands?.map((command) => command.name)).toEqual(["Resolve"]);
-    const duplicate = update(started.model, Message.ResolveCancelled(token(started.model)));
-    expect(duplicate.model).toBe(started.model);
-    expect(duplicate.commands ?? []).toHaveLength(0);
+  it("settles only a response matching the active request kind and token, once", () => {
+    const started = update(initial, Message.ClickedResolve());
+    expect(commandArgs(started)).toMatchObject({ kind: "resolve", ...token(started.model) });
     const wrongSearch = update(
       started.model,
       Message.ReceivedSearch({
@@ -609,11 +571,7 @@ describe("web request lifecycle", () => {
     );
     const imported = update(draft.model, Message.ClickedImport());
     expect(imported.model.searchResult).toBeNull();
-    expect(imported.commands?.map((command) => command.name)).toEqual([
-      "Config.Interrupt",
-      "Resolve.Interrupt",
-      "Search.Interrupt",
-    ]);
+    expect(commandArgs(imported)).toMatchObject({ kind: "resolve" });
     const obsolete = update(
       imported.model,
       Message.ReceivedSearch({
@@ -622,10 +580,7 @@ describe("web request lifecycle", () => {
       }),
     );
     expect(obsolete.model).toBe(imported.model);
-    const wrong = update(imported.model, Message.SearchCancelled(token(imported.model)));
-    expect(wrong.commands ?? []).toHaveLength(0);
-    const started = update(imported.model, Message.ResolveCancelled(token(imported.model)));
-    expect(commandNamed(started.commands, "Resolve")?.args?.body).toMatchObject({
+    expect(commandArgs(imported)?.body).toMatchObject({
       participants: [{ id: "imported@example.test", required: false }],
       durationMinutes: 45,
     });
@@ -649,7 +604,7 @@ describe("web request lifecycle", () => {
   it("keeps a search running when copying a prior proposal fails", () => {
     const running = startSearch({ ...initial, searchResult: result });
     const copying = update(running.model, Message.ClickedCopy({ index: 0 }));
-    expect(commandNamed(copying.commands, "CopyProposal")).toBeDefined();
+    expect(commandArgs(copying, "CopyProposal")).toBeDefined();
     const failed = update(
       copying.model,
       Message.CopyFailed({
@@ -682,16 +637,14 @@ describe("web request lifecycle", () => {
     ).toBeNull();
   });
 
-  it("derives loading for config, replacement, execution, completion and edits", () => {
+  it("derives loading for config, search, completion and edits", () => {
     expect(isLoading(initial)).toBe(true);
     const clicked = update(initial, Message.ClickedSearch());
     expect(isLoading(clicked.model)).toBe(true);
-    const started = update(clicked.model, Message.SearchCancelled(token(clicked.model)));
-    expect(isLoading(started.model)).toBe(true);
     const failed = update(
-      started.model,
+      clicked.model,
       Message.Failed({
-        ...token(started.model),
+        ...token(clicked.model),
         error: "Search unavailable",
       }),
     );
@@ -733,37 +686,19 @@ describe("web attendance policies", () => {
     expect(edited.model.searchResult).toBeNull();
     expect(edited.model.revision).toBeGreaterThan(model.revision);
     const search = update(edited.model, Message.ClickedSearch());
-    const started = update(
-      search.model,
-      Message.SearchCancelled({
-        revision: search.model.revision,
-        operation: search.model.operation,
-      }),
-    );
-    const body = commandNamed(started.commands, "Search")?.args?.body as {
+    const body = commandArgs(search)?.body as {
       participants: ResolvedParticipant[];
     };
     expect(body.participants[0]?.attendanceRule).toEqual({ type: "percentage", percent: 75 });
     const download = update(edited.model, Message.ClickedDownload());
-    const snapshot = JSON.parse(download.commands?.[0]?.args?.text as string);
+    const snapshot = JSON.parse(commandArgs(download, "ExportSnapshot")?.text as string);
     expect(snapshot.participants[0].attendanceRule).toEqual({ type: "percentage", percent: 75 });
     const imported = update(
       { ...initial, snapshotDraft: JSON.stringify(snapshot) },
       Message.ClickedImport(),
     );
     expect(imported.model.error).toBeNull();
-    expect(
-      commandNamed(
-        update(
-          imported.model,
-          Message.ResolveCancelled({
-            revision: imported.model.revision,
-            operation: imported.model.operation,
-          }),
-        ).commands,
-        "Resolve",
-      )?.args?.body,
-    ).toMatchObject({
+    expect(commandArgs(imported)?.body).toMatchObject({
       participants: [{ attendanceRule: { type: "percentage", percent: 75 } }, {}],
     });
     const stale = update(
@@ -808,7 +743,7 @@ describe("web attendance policies", () => {
       },
       Message.ClickedCopy({ index: 0 }),
     );
-    const text = copied.commands?.[0]?.args?.text as string;
+    const text = commandArgs(copied, "CopyProposal")?.text as string;
     expect(text).toContain("First 20 minutes: met");
     expect(text).toContain("9:20");
     expect(text).not.toContain("Free for whole meeting");

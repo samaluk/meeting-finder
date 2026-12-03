@@ -1,7 +1,7 @@
+import { Command } from "@effect/ui";
 import { Effect, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
-import { Command } from "foldkit";
 import {
   MeetingFinderApi,
   HttpModeSchema as ModeSchema,
@@ -9,7 +9,7 @@ import {
 } from "../src/api.js";
 import { RequestInputSchema, SearchInputSchema } from "../src/domain/request.js";
 import { issuesFromSchemaError } from "../src/errors.js";
-import { Message, type RequestToken } from "./model.js";
+import { Message, OperationKindSchema, type RequestToken } from "./model.js";
 
 const httpClient = Effect.suspend(() =>
   HttpApiClient.make(MeetingFinderApi, {
@@ -65,73 +65,59 @@ const withRequestFailure = (token: RequestToken) =>
     Effect.succeed(Message.Failed({ ...token, error: formatHttpError(error) })),
   );
 
-export const Resolve = Command.define("Resolve", {
-  args: {
-    mode: ModeSchema,
-    body: Schema.Unknown,
-    revision: Schema.Finite,
-    operation: Schema.Finite,
+export const LoadMeetingData = Command.make(
+  "LoadMeetingData",
+  {
+    // One switch group spans config, resolve and search, including cleanup.
+    mode: "switch",
+    args: {
+      kind: OperationKindSchema,
+      mode: ModeSchema,
+      body: Schema.optionalKey(Schema.Unknown),
+      revision: Schema.Finite,
+      operation: Schema.Finite,
+    },
   },
-  messages: [Message.Resolved, Message.Failed],
-  interrupt: true,
-  execute: ({ mode, body, revision, operation }) =>
-    clientRequest((client) =>
-      Schema.decodeUnknownEffect(RequestInputSchema)(body).pipe(
-        Effect.flatMap((request) => client.meeting.resolve({ payload: { mode, request } })),
-        Effect.map(({ participants }) =>
-          Message.Resolved({ people: participants, revision, operation }),
-        ),
-        withRequestFailure({ revision, operation }),
-      ),
-    ),
-});
-export const Search = Command.define("Search", {
-  args: {
-    mode: ModeSchema,
-    body: Schema.Unknown,
-    revision: Schema.Finite,
-    operation: Schema.Finite,
-  },
-  messages: [Message.ReceivedSearch, Message.Failed],
-  interrupt: true,
-  execute: ({ mode, body, revision, operation }) =>
-    clientRequest((client) =>
-      Schema.decodeUnknownEffect(SearchInputSchema)(body).pipe(
-        Effect.flatMap((request) => client.meeting.search({ payload: { mode, request } })),
-        Effect.map((result) => Message.ReceivedSearch({ result, revision, operation })),
-        withRequestFailure({ revision, operation }),
-      ),
-    ),
-});
-export const Config = Command.define("Config", {
-  args: { revision: Schema.Finite, operation: Schema.Finite },
-  messages: [Message.Configured, Message.Failed],
-  interrupt: true,
-  execute: ({ revision, operation }) =>
-    clientRequest((client) =>
-      client.meeting.config({ query: {} }).pipe(
-        Effect.map(({ request: config, mode }) =>
-          Message.Configured({ config, mode, revision, operation }),
-        ),
-        withRequestFailure({ revision, operation }),
-      ),
-    ),
-});
-export const CopyProposal = Command.define("CopyProposal", {
-  args: { text: Schema.String, revision: Schema.Finite, operation: Schema.Finite },
-  messages: [Message.CopiedProposal, Message.CopyFailed],
-  execute: ({ text, revision, operation }) =>
+  ({ kind, mode, body, ...token }) =>
+    clientRequest((client): Effect.Effect<Message> => {
+      switch (kind) {
+        case "config":
+          return client.meeting.config({ query: {} }).pipe(
+            Effect.map(({ request: config, mode }) =>
+              Message.Configured({ config, mode, ...token }),
+            ),
+            withRequestFailure(token),
+          );
+        case "resolve":
+          return Schema.decodeUnknownEffect(RequestInputSchema)(body).pipe(
+            Effect.flatMap((request) => client.meeting.resolve({ payload: { mode, request } })),
+            Effect.map(({ participants }) => Message.Resolved({ people: participants, ...token })),
+            withRequestFailure(token),
+          );
+        case "search":
+          return Schema.decodeUnknownEffect(SearchInputSchema)(body).pipe(
+            Effect.flatMap((request) => client.meeting.search({ payload: { mode, request } })),
+            Effect.map((result) => Message.ReceivedSearch({ result, ...token })),
+            withRequestFailure(token),
+          );
+      }
+    }),
+);
+export const CopyProposal = Command.make(
+  "CopyProposal",
+  { args: { text: Schema.String, revision: Schema.Finite, operation: Schema.Finite } },
+  ({ text, revision, operation }) =>
     Effect.tryPromise(() => navigator.clipboard.writeText(text)).pipe(
       Effect.map(() => Message.CopiedProposal({ candidate: text })),
       Effect.catch((error) =>
         Effect.succeed(Message.CopyFailed({ error: String(error), revision, operation })),
       ),
     ),
-});
-export const ExportSnapshot = Command.define("ExportSnapshot", {
-  args: { text: Schema.String },
-  messages: [Message.DownloadedSnapshot],
-  execute: ({ text }) =>
+);
+export const ExportSnapshot = Command.make(
+  "ExportSnapshot",
+  { args: { text: Schema.String } },
+  ({ text }) =>
     Effect.sync(() => {
       const blob = new Blob([text], { type: "application/json" });
       const anchor = document.createElement("a");
@@ -140,4 +126,4 @@ export const ExportSnapshot = Command.define("ExportSnapshot", {
       anchor.click();
       URL.revokeObjectURL(anchor.href);
     }).pipe(Effect.as(Message.DownloadedSnapshot())),
-});
+);

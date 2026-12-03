@@ -6,7 +6,7 @@ Keep domain and application rules independent of CLI, HTTP, Bun, browser, and `g
 
 Import deep modules through their public files; see [src/README.md](src/README.md) before adding or importing implementation code. `mise run lint-boundaries` enforces these interfaces and dependency direction.
 
-Use TypeScript 7.0.2, Effect 4.0.0, Bun 1.4.2, and Foldkit 0.167.0 as pinned. Use schemas and typed `FinderError` values at boundaries. Use `Clock` for application time. Do not add a second source of truth for request, audience, or search rules.
+Use TypeScript 7.0.2, Effect 4.1.6, Bun 1.4.2, and the Effect UI snapshot pinned in `package.json`. Use schemas and typed `FinderError` values at boundaries. Use `Clock` for application time. Do not add a second source of truth for request, audience, or search rules.
 
 The first test seams are `MeetingFinder.resolve`, `MeetingFinder.search`, and one CLI process contract. Test provider process handling, HTTP, and browser behavior at their own boundaries. Prefer behavior and contract tests over tests that freeze private helpers.
 

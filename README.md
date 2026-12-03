@@ -2,7 +2,7 @@
 
 Meeting Finder is a local, read-only tool for finding explainable meeting intervals across a large audience. It resolves people from explicit identities, Google Chat spaces, Google Groups, and Contacts labels, then evaluates working rules and Google Calendar availability. It returns ranked candidates and, when necessary, blocked alternatives.
 
-The project is a TypeScript 7.0.2 and Effect 4.0.0 application running on Bun 1.4.2. The web model uses Foldkit 0.167.0. The repository implements the F01–F10 baseline in [SPEC.md](SPEC.md). It is early open-source software under the MIT license.
+The project is a TypeScript 7.0.2 and Effect 4.1.6 application running on Bun 1.4.2. The browser uses a pinned [Effect UI public preview](docs/development.md#effect-ui). The repository implements the F01–F10 baseline in [SPEC.md](SPEC.md). It is early open-source software under the MIT license.
 
 ## Start locally
 
@@ -22,7 +22,7 @@ bun run start -- serve --demo --port 4310
 
 Useful checks are `mise run check`, `bun run test`, `bun run typecheck`, `bun run effect:diagnostics`, `bun run lint`, and `bun run format:check`. The repository uses Oxfmt because Bun 1.4.2 has no formatter command. `hk` orchestrates the checks and `jactionlint` checks GitHub Actions workflows. Install this repository's local hook with `mise run setup-hooks`.
 
-The test suite covers the domain facade, CLI process contract, provider processes, HTTP contract, and Foldkit updates. Live-provider tests use Google-shaped fixtures and fake processes, without credentials or real calendar queries. Effect diagnostics remain enabled; the pinned HTTP and process APIs report upstream instability warnings.
+The test suite covers the domain facade, CLI process contract, provider processes, HTTP contract, and Effect UI views and updates. Live-provider tests use Google-shaped fixtures and fake processes, without credentials or real calendar queries. Effect diagnostics remain enabled. The pinned HTTP and process APIs report upstream instability warnings.
 
 ## Access over Tailscale
 
@@ -47,7 +47,7 @@ Effect schemas define the request, resolved audience, availability observations,
 
 Failures are concrete tagged `FinderError` values. Input and search validation errors carry nested issue paths, while provider-unavailable and provider-response errors remain distinguishable at the CLI and HTTP boundaries. HTTP uses the generated Effect `HttpApi` declaration for its server handlers, typed client, and OpenAPI document, so the browser and local API share one route contract.
 
-The Foldkit browser model updates state through pure messages and commands. Resolve and search requests are interruptible; revision and operation tokens reject stale responses after edits or replacement requests. Provider selection remains at the composition boundary, where live `gws` and demo services implement the same `Directory` and `CalendarAvailability` interfaces.
+The Effect UI browser component updates state through pure transitions and runs interruptible commands. Revision and operation tokens reject stale responses after edits or replacement requests. Provider selection remains at the composition boundary, where live `gws` and demo services implement the same `Directory` and `CalendarAvailability` interfaces.
 
 The live provider reads these optional environment settings at composition time:
 

@@ -2,6 +2,8 @@
 
 Status: accepted
 
+The Foldkit command mechanism described here was replaced by [Effect UI's switch-mode command](../design.md#effect-ui-web-model). The request ownership and stale-response rules still apply.
+
 ## Context
 
 Three interfaces obscured the policy they owned. Directory adapters accepted local person/email sources and participant policy even though audience resolution handled them before calling a provider. Google mapping and search separately interpreted malformed intervals and coverage, and disagreed about retaining known busy intervals. Browser handlers repeated cancellation and token checks while separate loading and pending-body fields allowed inconsistent request states. A clipboard failure could settle the loading state of an unrelated search.

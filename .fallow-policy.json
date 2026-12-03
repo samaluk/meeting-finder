@@ -20,6 +20,7 @@
         "browser-update",
         "browser-update-internal",
         "browser-commands",
+        "browser-component",
         "view",
         "view-internal",
         "site",
@@ -50,7 +51,7 @@
       "id": "scheduling-rules-are-pure",
       "kind": "banned-import",
       "zones": ["search-rules"],
-      "specifiers": ["effect", "@effect/platform-bun", "@effect/platform-browser", "foldkit"],
+      "specifiers": ["effect", "@effect/platform-bun", "@effect/platform-browser", "@effect/ui"],
       "ignoreTypeOnly": true,
       "message": "Attendance, interval, and ranking functions receive values. Use Effect in search orchestration."
     },

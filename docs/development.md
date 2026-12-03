@@ -16,7 +16,7 @@ mise run install
 mise run check
 ```
 
-The committed tools are Bun 1.4.2, Node 24.22.1, hk 2.5.0, and jactionlint 2.0.2. TypeScript, Effect, Foldkit, Oxfmt, Oxlint, Fallow 3.45.0, and Vitest are locked in `package.json`/`bun.lock`. Bun 1.4.2 does not provide a formatter, so formatting is Oxfmt and linting is Oxlint. Oxlint's Landmines JavaScript plugins require Node >=22.18; mise supplies the pinned Node locally and in both GitHub workflows. hk orchestrates focused checks; lint always checks the repository so config edits and exact-count allowances are validated together. jactionlint applies only to workflow files. `mise run setup-hooks` installs the local hook.
+The committed tools are Bun 1.4.2, Node 24.22.1, hk 2.5.0, and jactionlint 2.0.2. TypeScript, Effect, Effect UI, Oxfmt, Oxlint, Fallow 3.45.0, and Vitest are locked in `package.json`/`bun.lock`. Bun 1.4.2 does not provide a formatter, so formatting is Oxfmt and linting is Oxlint. Oxlint's Landmines JavaScript plugins require Node >=22.18; mise supplies the pinned Node locally and in both GitHub workflows. hk orchestrates focused checks; lint always checks the repository so config edits and exact-count allowances are validated together. jactionlint applies only to workflow files. `mise run setup-hooks` installs the local hook.
 
 ### Testing lint backlog
 
@@ -70,6 +70,12 @@ The Codex and Claude skill pointers use the skills shipped in the locked Fallow 
 bunx --no-install --bun fallow agent install --harness codex --harness claude --without guide --without mcp --without hooks
 bunx --no-install oxfmt --write .agents/skills .claude/skills
 ```
+
+## Effect UI
+
+The app uses `@effect/ui` 0.0.0 from the [official snapshot at commit `9a74c8278e18ceea2ef0aa153d1b78fb69a8694a`](https://github.com/Effect-TS/ui/tree/9a74c8278e18ceea2ef0aa153d1b78fb69a8694a). That snapshot declares Effect `^4.1.4` and was developed against Effect 4.1.6. The app pins `effect`, `@effect/platform-bun`, and `@effect/vitest` at 4.1.6. The lockfile records the integrity of the snapshot tarball from `pkg.pr.new`. The package ships the API guide in `node_modules/@effect/ui/AGENTS.md`. [Official public preview](https://ui.effect.website/)
+
+Use `mise run build` followed by `bun run start -- serve --demo --port 4310` for browser testing with simulated calendars. The browser uses the same typed HTTP client in both modes.
 
 ## Scope discipline
 

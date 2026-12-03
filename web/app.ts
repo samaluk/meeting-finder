@@ -1,25 +1,24 @@
 import { Schema } from "effect";
 import { defaultWorkingHours } from "../src/domain/participant.js";
-import type { Runtime, Update } from "foldkit";
 import { RequestInputSchema } from "../src/domain/request.js";
 import { issuesFromSchemaError } from "../src/errors.js";
-import { Config, CopyProposal, ExportSnapshot } from "./commands.js";
+import { CopyProposal, ExportSnapshot, LoadMeetingData } from "./commands.js";
 import { formatProposal } from "./presentation.js";
 import { meetingFieldsOf, resolveRequestOf, searchRequestOf } from "./requests.js";
 import {
   configure,
   invalidate,
   isCurrent,
-  proceed,
   replace,
   settle,
   tokenOf,
+  type Transition,
 } from "./app/lifecycle.js";
 import { exampleAudience } from "../src/defaults.js";
 import { initial, Message, type Model, type RuleField, type Source } from "./model.js";
 export { initial, isLoading, Message, ModelSchema } from "./model.js";
 export type { Candidate, Model, Person, RuleField } from "./model.js";
-export { Config, CopyProposal, ExportSnapshot, Resolve, Search } from "./commands.js";
+export { CopyProposal, LoadMeetingData } from "./commands.js";
 export { formatHttpError } from "./commands.js";
 const sourceTypeOf = (value: string): Source["type"] => {
   switch (value) {
@@ -38,9 +37,9 @@ const sourceRefsOf = (type: Source["type"], draft: string): ReadonlyArray<string
   type === "person"
     ? [...new Set(draft.split(/[\s,;]+/).filter((ref) => ref.length > 0))]
     : [draft];
-export const init: Runtime.ApplicationInit<Model, Message> = () => ({
+export const init = () => ({
   model: initial,
-  commands: [Config(tokenOf(initial))],
+  commands: [LoadMeetingData.make({ kind: "config", mode: initial.mode, ...tokenOf(initial) })],
 });
 const rulePatch = (field: RuleField, value: string): Partial<Model> => {
   switch (field) {
@@ -62,8 +61,8 @@ const rulePatch = (field: RuleField, value: string): Partial<Model> => {
       return { timeZone: value };
   }
 };
-export const update = (model: Model, message: Message) =>
-  Message.match<Update.Return<Model, Message>>(message, {
+export const update = (model: Model, message: Message): Transition =>
+  Message.match(message, {
     ChangedRule: ({ field, value }) => invalidate(model, rulePatch(field, value)),
     ChangedMode: () => invalidate(model, { mode: model.mode === "demo" ? "live" : "demo" }),
     ClickedExample: () => {
@@ -77,7 +76,7 @@ export const update = (model: Model, message: Message) =>
     ClickedDownload: () => ({
       model,
       commands: [
-        ExportSnapshot({
+        ExportSnapshot.make({
           text: JSON.stringify(searchRequestOf(model), null, 2),
         }),
       ],
@@ -92,7 +91,9 @@ export const update = (model: Model, message: Message) =>
       });
       return {
         model,
-        commands: [CopyProposal({ text, revision: model.revision, operation: model.operation })],
+        commands: [
+          CopyProposal.make({ text, revision: model.revision, operation: model.operation }),
+        ],
       };
     },
     ClickedResolve: () => replace(model, { kind: "resolve", body: resolveRequestOf(model) }),
@@ -100,9 +101,6 @@ export const update = (model: Model, message: Message) =>
     Failed: ({ error, ...token }) => settle(model, token, { kind: "failure", error }),
     CopyFailed: ({ error, ...token }) =>
       isCurrent(model, token) ? { model: { ...model, error } } : { model },
-    Cancelled: () => ({ model }),
-    ResolveCancelled: (token) => proceed(model, "resolve", token),
-    SearchCancelled: (token) => proceed(model, "search", token),
     AddedSource: () =>
       invalidate(model, {
         sources: [

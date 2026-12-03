@@ -135,6 +135,10 @@
         "patterns": ["web/view.ts"]
       },
       {
+        "name": "browser-component",
+        "patterns": ["web/component.ts"]
+      },
+      {
         "name": "browser-entry",
         "patterns": ["web/entry.ts", "web/index.html", "web/style.css"]
       },
@@ -295,8 +299,12 @@
         "allow": ["browser-values", "view-internal"]
       },
       {
-        "from": "browser-entry",
+        "from": "browser-component",
         "allow": ["browser-values", "browser-update", "view"]
+      },
+      {
+        "from": "browser-entry",
+        "allow": ["browser-component"]
       },
       {
         "from": "tests",
@@ -318,6 +326,7 @@
           "contracts",
           "browser-values",
           "browser-update",
+          "browser-component",
           "browser-commands",
           "view",
           "site-simulation"

@@ -31,15 +31,14 @@
     "build:site": "vite build --config vite.site.config.ts"
   },
   "dependencies": {
-    "@effect/platform-browser": "4.0.0",
-    "@effect/platform-bun": "4.0.0",
+    "@effect/platform-bun": "4.1.6",
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a",
     "@js-temporal/polyfill": "0.5.1",
-    "effect": "4.0.0",
-    "foldkit": "0.167.0"
+    "effect": "4.1.6"
   },
   "devDependencies": {
     "@effect/tsgo": "0.51.1",
-    "@effect/vitest": "4.0.0",
+    "@effect/vitest": "4.1.6",
     "@interfere/landmines": "0.1.0",
     "@types/bun": "1.4.2",
     "fallow": "3.45.0",
