@@ -1,4 +1,4 @@
-import type { HtmlBuilder } from "foldkit/html";
+import type { Html } from "@effect/ui/html";
 import { isLoading, Message, type DetailField, type Model, type Person } from "../model.js";
 import { attendanceLabel, sourceTypeLabel } from "../presentation.js";
 
@@ -15,350 +15,274 @@ const matchingPeople = (people: Model["people"], filter: string) => {
     .filter(({ person }) => fold(`${person.name ?? ""} ${person.id}`).includes(needle));
 };
 
-const sourcesView = (model: Model, h: HtmlBuilder<Message>) =>
-  h.div(
-    [h.Class("source-box")],
-    [
-      h.div(
-        [h.Class("source-form")],
-        [
-          h.select(
-            [
-              h.AriaLabel("Source type"),
-              h.Value(model.sourceType),
-              h.OnChange((value) => Message.ChangedSourceType({ value })),
-            ],
-            [
-              h.option([h.Value("person")], ["Person"]),
-              h.option([h.Value("emails")], ["Email list"]),
-              h.option([h.Value("chat_space")], ["Chat space"]),
-              h.option([h.Value("google_group")], ["Google Group"]),
-              h.option([h.Value("contact_group")], ["Contacts group"]),
-            ],
-          ),
-          h.input([
-            h.Class("source-ref"),
-            h.Placeholder(
-              model.sourceType === "person" ? "Emails, comma or space separated" : "Space or group",
-            ),
-            h.AriaLabel("Source reference"),
-            h.Value(model.sourceDraft),
-            h.OnInput((value) => Message.ChangedSourceDraft({ value })),
-          ]),
-          h.label(
-            [h.Class("check")],
-            [
-              h.input([
-                h.Type("checkbox"),
-                h.Checked(model.sourceRequired),
-                h.OnChange(() => Message.ChangedSourceRequired({ value: !model.sourceRequired })),
-              ]),
-              "Required",
-            ],
-          ),
-          h.label(
-            [h.Class("inline-field")],
-            [
-              "Weight",
-              h.input([
-                h.Type("number"),
-                h.AriaLabel("Source weight"),
-                h.Value(String(model.sourceWeight)),
-                h.OnInput((value) => Message.ChangedSourceWeight({ value })),
-              ]),
-            ],
-          ),
-          h.button([h.Class("button secondary"), h.OnClick(Message.AddedSource())], ["Add"]),
-        ],
+const sourcesView = (model: Model, h: Html.H<Message>) =>
+  h.div.class("source-box").children(
+    h.div.class("source-form").children(
+      h.select
+        .attr("aria-label", "Source type")
+        .value(model.sourceType)
+        .on("change", ({ value }) => Message.ChangedSourceType({ value }))
+        .children(
+          h.option.attr("value", "person").children("Person"),
+          h.option.attr("value", "emails").children("Email list"),
+          h.option.attr("value", "chat_space").children("Chat space"),
+          h.option.attr("value", "google_group").children("Google Group"),
+          h.option.attr("value", "contact_group").children("Contacts group"),
+        ),
+      h.input
+        .class("source-ref")
+        .attr(
+          "placeholder",
+          model.sourceType === "person" ? "Emails, comma or space separated" : "Space or group",
+        )
+        .attr("aria-label", "Source reference")
+        .value(model.sourceDraft)
+        .on("input", ({ value }) => Message.ChangedSourceDraft({ value })),
+      h.label.class("check").children(
+        h.input
+          .attr("type", "checkbox")
+          .checked(model.sourceRequired)
+          .on("change", () => Message.ChangedSourceRequired({ value: !model.sourceRequired })),
+        "Required",
       ),
-      model.sources.length === 0
-        ? h.empty
-        : h.div(
-            [h.Class("source-summary")],
-            [
-              h.span(
-                [h.Class("meta")],
-                [`${model.sources.length} ${model.sources.length === 1 ? "source" : "sources"}`],
-              ),
-              h.button(
-                [h.Class("text-button"), h.OnClick(Message.ClearedSources())],
-                ["Clear all"],
-              ),
-            ],
-          ),
-      model.sources.length === 0
-        ? h.empty
-        : h.ul(
-            [h.Class("source-list")],
-            model.sources.map((source, index) =>
-              h.li(
-                [
-                  h.Class(source.required === false ? "chip optional" : "chip"),
-                  h.Title(
-                    `${sourceTypeLabel(source.type)} · ${source.required === false ? "optional" : "required"} · weight ${source.weight ?? 1}`,
-                  ),
-                ],
-                [
-                  source.type === "person"
-                    ? h.empty
-                    : h.span([h.Class("chip-type")], [sourceTypeLabel(source.type)]),
-                  h.span([h.Class("chip-name")], [source.ref]),
-                  (source.weight ?? 1) === 1
-                    ? h.empty
-                    : h.span([h.Class("chip-type")], [`×${source.weight}`]),
-                  h.button(
-                    [
-                      h.Class("chip-remove"),
-                      h.AriaLabel(`Remove ${source.ref}`),
-                      h.OnClick(Message.RemovedSource({ index })),
-                    ],
-                    ["×"],
-                  ),
-                ],
-              ),
-            ),
-          ),
-      h.button(
-        [
-          h.Class("button primary"),
-          h.OnClick(Message.ClickedResolve()),
-          h.Disabled(isLoading(model) || model.sources.length === 0),
-        ],
-        [isLoading(model) ? "Resolving…" : "Resolve audience"],
+      h.label.class("inline-field").children(
+        "Weight",
+        h.input
+          .attr("type", "number")
+          .attr("aria-label", "Source weight")
+          .value(String(model.sourceWeight))
+          .on("input", ({ value }) => Message.ChangedSourceWeight({ value })),
       ),
-    ],
+      h.button.class("button secondary").on("click", Message.AddedSource()).children("Add"),
+    ),
+    model.sources.length === 0
+      ? null
+      : h.div
+          .class("source-summary")
+          .children(
+            h.span
+              .class("meta")
+              .children(
+                `${model.sources.length} ${model.sources.length === 1 ? "source" : "sources"}`,
+              ),
+            h.button
+              .class("text-button")
+              .on("click", Message.ClearedSources())
+              .children("Clear all"),
+          ),
+    model.sources.length === 0
+      ? null
+      : h.ul.class("source-list").children(
+          ...model.sources.map((source, index) =>
+            h.li
+              .class(source.required === false ? "chip optional" : "chip")
+              .attr(
+                "title",
+                `${sourceTypeLabel(source.type)} · ${source.required === false ? "optional" : "required"} · weight ${source.weight ?? 1}`,
+              )
+              .children(
+                source.type === "person"
+                  ? null
+                  : h.span.class("chip-type").children(sourceTypeLabel(source.type)),
+                h.span.class("chip-name").children(source.ref),
+                (source.weight ?? 1) === 1
+                  ? null
+                  : h.span.class("chip-type").children(`×${source.weight}`),
+                h.button
+                  .class("chip-remove")
+                  .attr("aria-label", `Remove ${source.ref}`)
+                  .on("click", Message.RemovedSource({ index }))
+                  .children("×"),
+              ),
+          ),
+        ),
+    h.button
+      .class("button primary")
+      .on("click", Message.ClickedResolve())
+      .disabled(isLoading(model) || model.sources.length === 0)
+      .children(isLoading(model) ? "Resolving…" : "Resolve audience"),
   );
 
 const detailField = (
-  h: HtmlBuilder<Message>,
+  h: Html.H<Message>,
   index: number,
   label: string,
   value: string,
   field: DetailField,
 ) =>
-  h.label(
-    [h.Class("field")],
-    [
-      label,
-      h.input([
-        h.Value(value),
-        h.OnInput((value) => Message.ChangedDetails({ index, field, value })),
-      ]),
-    ],
+  h.label.class("field").children(
+    label,
+    h.input
+      .value(value)
+      .on("input", ({ value }) => Message.ChangedDetails({ index, field, value })),
   );
 
-const workingRules = (h: HtmlBuilder<Message>, person: Person, index: number) => {
+const workingRules = (h: Html.H<Message>, person: Person, index: number) => {
   const hours = person.workingHours;
-  return h.details(
-    [h.Class("working-rules")],
-    [
-      h.summary([], ["Calendar and hours"]),
-      h.div(
-        [h.Class("working-grid")],
-        [
-          h.label(
-            [h.Class("field wide")],
-            [
-              "Identity",
-              h.input([
-                h.Value(person.id),
-                h.OnInput((value) => Message.ChangedPerson({ index, field: "id", value })),
-              ]),
-            ],
-          ),
-          detailField(h, index, "Calendars", person.calendarIds.join(","), "calendarIds"),
-          detailField(h, index, "Timezone", person.timeZone, "timeZone"),
-          detailField(h, index, "Weekdays, 1–7", hours.days.join(","), "workingHours:days"),
-          detailField(h, index, "Day starts", hours.start, "workingHours:start"),
-          detailField(h, index, "Day ends", hours.end, "workingHours:end"),
-          detailField(h, index, "Break starts", hours.breakStart ?? "", "workingHours:breakStart"),
-          detailField(h, index, "Break ends", hours.breakEnd ?? "", "workingHours:breakEnd"),
-        ],
+  return h.details.class("working-rules").children(
+    h.summary("Calendar and hours"),
+    h.div.class("working-grid").children(
+      h.label.class("field wide").children(
+        "Identity",
+        h.input
+          .value(person.id)
+          .on("input", ({ value }) => Message.ChangedPerson({ index, field: "id", value })),
       ),
-    ],
+      detailField(h, index, "Calendars", person.calendarIds.join(","), "calendarIds"),
+      detailField(h, index, "Timezone", person.timeZone, "timeZone"),
+      detailField(h, index, "Weekdays, 1–7", hours.days.join(","), "workingHours:days"),
+      detailField(h, index, "Day starts", hours.start, "workingHours:start"),
+      detailField(h, index, "Day ends", hours.end, "workingHours:end"),
+      detailField(h, index, "Break starts", hours.breakStart ?? "", "workingHours:breakStart"),
+      detailField(h, index, "Break ends", hours.breakEnd ?? "", "workingHours:breakEnd"),
+    ),
   );
 };
 
 const attendanceAmount = (
-  h: HtmlBuilder<Message>,
+  h: Html.H<Message>,
   rule: Person["attendanceRule"],
   index: number,
   label: string,
   duration: number,
 ) => {
-  if (rule.type === "full") return h.empty;
+  if (rule.type === "full") return null;
   const percentage = rule.type === "percentage";
-  return h.input([
-    h.Type("number"),
-    h.Class("amount"),
-    h.Min("1"),
-    h.Max(String(percentage ? 100 : duration)),
-    h.AriaLabel(`${percentage ? "Percent" : "Minutes"} for ${label}`),
-    h.Title(attendanceLabel(rule)),
-    h.Value(String(percentage ? rule.percent : rule.minutes)),
-    h.OnInput((value) => Message.ChangedAttendance({ index, field: "amount", value })),
-  ]);
+  return h.input
+    .attr("type", "number")
+    .class("amount")
+    .attr("min", "1")
+    .attr("max", String(percentage ? 100 : duration))
+    .attr("aria-label", `${percentage ? "Percent" : "Minutes"} for ${label}`)
+    .attr("title", attendanceLabel(rule))
+    .value(String(percentage ? rule.percent : rule.minutes))
+    .on("input", ({ value }) => Message.ChangedAttendance({ index, field: "amount", value }));
 };
 
-const personRow = (model: Model, h: HtmlBuilder<Message>, person: Person, index: number) => {
+const personRow = (model: Model, h: Html.H<Message>, person: Person, index: number) => {
   const label = person.name ?? (person.id || "New person");
   const rule = person.attendanceRule;
-  return h.article(
-    [h.Class("person")],
-    [
-      h.input([
-        h.Type("checkbox"),
-        h.Checked(person.required),
-        h.AriaLabel(`${label} is required`),
-        h.OnChange(() =>
-          Message.ChangedPerson({ index, field: "required", value: String(!person.required) }),
+  return h.article.class("person").children(
+    h.input
+      .attr("type", "checkbox")
+      .checked(person.required)
+      .attr("aria-label", `${label} is required`)
+      .on("change", () =>
+        Message.ChangedPerson({ index, field: "required", value: String(!person.required) }),
+      ),
+    h.div
+      .class("person-who")
+      .attr("title", person.id)
+      .children(
+        h.span.class("person-name").children(label),
+        person.name === undefined ? null : h.span.class("person-id").children(person.id),
+      ),
+    h.div.class("person-rule").children(
+      h.select
+        .attr("aria-label", `Attendance for ${label}`)
+        .value(rule.type)
+        .on("change", ({ value }) => Message.ChangedAttendance({ index, field: "type", value }))
+        .children(
+          h.option.attr("value", "full").children("Whole meeting"),
+          h.option.attr("value", "start").children("At the start"),
+          h.option.attr("value", "end").children("At the end"),
+          h.option.attr("value", "percentage").children("Continuous %"),
         ),
-      ]),
-      h.div(
-        [h.Class("person-who"), h.Title(person.id)],
-        [
-          h.span([h.Class("person-name")], [label]),
-          person.name === undefined ? h.empty : h.span([h.Class("person-id")], [person.id]),
-        ],
-      ),
-      h.div(
-        [h.Class("person-rule")],
-        [
-          h.select(
-            [
-              h.AriaLabel(`Attendance for ${label}`),
-              h.Value(rule.type),
-              h.OnChange((value) => Message.ChangedAttendance({ index, field: "type", value })),
-            ],
-            [
-              h.option([h.Value("full")], ["Whole meeting"]),
-              h.option([h.Value("start")], ["At the start"]),
-              h.option([h.Value("end")], ["At the end"]),
-              h.option([h.Value("percentage")], ["Continuous %"]),
-            ],
-          ),
-          attendanceAmount(h, rule, index, label, model.duration),
-        ],
-      ),
-      h.input([
-        h.Type("number"),
-        h.Class("weight"),
-        h.AriaLabel(`Weight for ${label}`),
-        h.Value(String(person.weight)),
-        h.OnInput((value) => Message.ChangedPerson({ index, field: "weight", value })),
-      ]),
-      h.button(
-        [
-          h.Class("chip-remove"),
-          h.AriaLabel(`Remove ${label}`),
-          h.OnClick(Message.RemovedPerson({ index })),
-        ],
-        ["×"],
-      ),
-      workingRules(h, person, index),
-    ],
+      attendanceAmount(h, rule, index, label, model.duration),
+    ),
+    h.input
+      .attr("type", "number")
+      .class("weight")
+      .attr("aria-label", `Weight for ${label}`)
+      .value(String(person.weight))
+      .on("input", ({ value }) => Message.ChangedPerson({ index, field: "weight", value })),
+    h.button
+      .class("chip-remove")
+      .attr("aria-label", `Remove ${label}`)
+      .on("click", Message.RemovedPerson({ index }))
+      .children("×"),
+    workingRules(h, person, index),
   );
 };
 
-export const audienceView = (model: Model, h: HtmlBuilder<Message>) => {
+export const audienceView = (model: Model, h: Html.H<Message>) => {
   const required = model.people.filter((person) => person.required).length;
   const visible = matchingPeople(model.people, model.filter);
-  return h.section(
-    [h.Class("audience card")],
-    [
-      h.div(
-        [h.Class("card-head")],
-        [
-          h.h2([], ["Audience"]),
-          h.p(
-            [h.Class("meta")],
-            [
-              `${model.people.length} ${model.people.length === 1 ? "person" : "people"} · ${required} required · ${model.people.length - required} optional`,
-            ],
+  return h.section.class("audience card").children(
+    h.div
+      .class("card-head")
+      .children(
+        h.h2("Audience"),
+        h.p
+          .class("meta")
+          .children(
+            `${model.people.length} ${model.people.length === 1 ? "person" : "people"} · ${required} required · ${model.people.length - required} optional`,
           ),
-        ],
       ),
-      sourcesView(model, h),
-      h.div(
-        [h.Class("audience-tools")],
-        [
-          h.input([
-            h.Type("search"),
-            h.Placeholder("Filter people"),
-            h.AriaLabel("Filter people"),
-            h.Value(model.filter),
-            h.OnInput((value) => Message.ChangedFilter({ value })),
-          ]),
-          h.button(
-            [h.Class("button ghost small"), h.OnClick(Message.SetRequired({ required: true }))],
-            ["All required"],
-          ),
-          h.button(
-            [h.Class("button ghost small"), h.OnClick(Message.SetRequired({ required: false }))],
-            ["All optional"],
-          ),
-          h.button(
-            [h.Class("button ghost small"), h.OnClick(Message.AddedPerson())],
-            ["Add person"],
-          ),
-        ],
-      ),
-      model.people.length === 0
-        ? h.div(
-            [h.Class("empty small")],
-            [h.p([], ["Add sources and resolve them, or load the example"])],
-          )
-        : h.div(
-            [h.Class("people")],
-            [
-              h.div(
-                [h.Class("people-head"), h.AriaHidden(true)],
-                [
-                  h.span([], ["Req."]),
-                  h.span(
-                    [],
-                    [
-                      visible.length === model.people.length
-                        ? "Person"
-                        : `Person · ${visible.length} of ${model.people.length}`,
-                    ],
-                  ),
-                  h.span([], ["Attendance"]),
-                  h.span([], ["Weight"]),
-                  h.span([], []),
-                ],
+    sourcesView(model, h),
+    h.div.class("audience-tools").children(
+      h.input
+        .attr("type", "search")
+        .attr("placeholder", "Filter people")
+        .attr("aria-label", "Filter people")
+        .value(model.filter)
+        .on("input", ({ value }) => Message.ChangedFilter({ value })),
+      h.button
+        .class("button ghost small")
+        .on("click", Message.SetRequired({ required: true }))
+        .children("All required"),
+      h.button
+        .class("button ghost small")
+        .on("click", Message.SetRequired({ required: false }))
+        .children("All optional"),
+      h.button
+        .class("button ghost small")
+        .on("click", Message.AddedPerson())
+        .children("Add person"),
+    ),
+    model.people.length === 0
+      ? h.div
+          .class("empty small")
+          .children(h.p("Add sources and resolve them, or load the example"))
+      : h.div.class("people").children(
+          h.div
+            .class("people-head")
+            .attr("aria-hidden", "true")
+            .children(
+              h.span("Req."),
+              h.span(
+                visible.length === model.people.length
+                  ? "Person"
+                  : `Person · ${visible.length} of ${model.people.length}`,
               ),
-              ...visible.map(({ person, index }) => personRow(model, h, person, index)),
-              visible.length === 0
-                ? h.p([h.Class("meta no-match")], ["No one matches this filter"])
-                : h.empty,
-            ],
-          ),
-      h.details(
-        [h.Class("snapshot-tools")],
-        [
-          h.summary([], ["Import or export participants"]),
-          h.textarea([
-            h.Placeholder("Paste snapshot JSON"),
-            h.AriaLabel("Participant snapshot"),
-            h.Value(model.snapshotDraft),
-            h.OnInput((value) => Message.ChangedSnapshot({ value })),
-          ]),
-          h.div(
-            [h.Class("snapshot-actions")],
-            [
-              h.button(
-                [h.Class("button ghost small"), h.OnClick(Message.ClickedImport())],
-                ["Import"],
-              ),
-              h.button(
-                [h.Class("button ghost small"), h.OnClick(Message.ClickedDownload())],
-                ["Download snapshot"],
-              ),
-            ],
-          ),
-        ],
-      ),
-    ],
+              h.span("Attendance"),
+              h.span("Weight"),
+              h.span(),
+            ),
+          ...visible.map(({ person, index }) => personRow(model, h, person, index)),
+          visible.length === 0
+            ? h.p.class("meta no-match").children("No one matches this filter")
+            : null,
+        ),
+    h.details.class("snapshot-tools").children(
+      h.summary("Import or export participants"),
+      h.textarea
+        .attr("placeholder", "Paste snapshot JSON")
+        .attr("aria-label", "Participant snapshot")
+        .value(model.snapshotDraft)
+        .on("input", ({ value }) => Message.ChangedSnapshot({ value })),
+      h.div
+        .class("snapshot-actions")
+        .children(
+          h.button
+            .class("button ghost small")
+            .on("click", Message.ClickedImport())
+            .children("Import"),
+          h.button
+            .class("button ghost small")
+            .on("click", Message.ClickedDownload())
+            .children("Download snapshot"),
+        ),
+    ),
   );
 };

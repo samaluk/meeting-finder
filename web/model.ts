@@ -1,3 +1,4 @@
+import { UiSchema } from "@effect/ui";
 import { Schema } from "effect";
 import {
   ParticipantSchemaResolved,
@@ -12,24 +13,16 @@ import {
 } from "../src/domain/request.js";
 import { SearchResultSchema, type MeetingCandidate } from "../src/domain/search.js";
 import { ModeSchema } from "../src/mode.js";
-import { defineMessageUnion } from "foldkit/message";
 
 export type Person = ResolvedParticipant;
 export type Source = SourceInput;
 export type Candidate = MeetingCandidate;
-const RequestKindSchema = Schema.Literals(["resolve", "search"]);
+export const OperationKindSchema = Schema.Literals(["config", "resolve", "search"]);
 const RequestStateSchema = Schema.Union([
   Schema.TaggedStruct("Idle", {}),
-  Schema.TaggedStruct("Replacing", {
-    kind: RequestKindSchema,
-    // Editable drafts may be invalid. Commands validate them at the boundary.
-    body: Schema.Unknown,
-  }),
-  Schema.TaggedStruct("Running", {
-    kind: Schema.Literals(["config", "resolve", "search"]),
-  }),
+  Schema.TaggedStruct("Running", { kind: OperationKindSchema }),
 ]);
-export type RequestKind = typeof RequestKindSchema.Type;
+export type RequestKind = Exclude<typeof OperationKindSchema.Type, "config">;
 export interface RequestToken {
   readonly revision: number;
   readonly operation: number;
@@ -89,7 +82,7 @@ export const DetailFieldSchema = Schema.Literals([
   "workingHours:breakEnd",
 ]);
 export type DetailField = Schema.Schema.Type<typeof DetailFieldSchema>;
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   ChangedRule: {
     field: RuleFieldSchema,
     value: Schema.String,
@@ -105,9 +98,6 @@ export const Message = defineMessageUnion({
     operation: Schema.Finite,
   },
   Failed: { error: Schema.String, revision: Schema.Finite, operation: Schema.Finite },
-  Cancelled: {},
-  ResolveCancelled: { revision: Schema.Finite, operation: Schema.Finite },
-  SearchCancelled: { revision: Schema.Finite, operation: Schema.Finite },
   Configured: {
     config: RequestInputSchema,
     mode: Schema.optional(ModeSchema),
