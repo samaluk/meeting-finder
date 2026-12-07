@@ -1,7 +1,7 @@
 import { TestHost } from "@effect/ui/testing";
 import { Effect, Schema } from "effect";
 import { it } from "@effect/vitest";
-import { expect, it as vitestIt } from "vitest";
+import { expect, it as vitestIt } from "vite-plus/test";
 import {
   LoadMeetingData,
   CopyProposal,

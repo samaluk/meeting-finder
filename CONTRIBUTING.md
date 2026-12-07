@@ -11,7 +11,7 @@ The normal loop is:
 5. Test an approved boundary, usually the MeetingFinder facade or a process/HTTP contract.
 6. Run standards and specification review, then commit or open a PR only when requested.
 
-Use `mise install` and `mise run install` for setup. Use `mise run check` before a handoff. It runs frozen dependency installation, Oxfmt, Oxlint, strict TypeScript, Effect diagnostics, Vitest, both web builds, and workflow checks through hk. `mise run setup-hooks` installs only this repository's local hk hook.
+Run `mise install` and `pnpm install --frozen-lockfile` for setup. Run `hk check --all` before a handoff. It runs Vite+ checks, Fallow boundaries, Effect diagnostics, both web builds, the Bun-backed tests, workflow lint, and secret scanning. `mise run setup-hooks` installs only this repository's local hk hook.
 
 The [Pullfrog setup guide](docs/pullfrog.md) describes automated PR review, approval-gated auto-merge, and the repository settings needed to activate them. The workflow alone does not enable automatic merging.
 

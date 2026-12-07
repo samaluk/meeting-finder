@@ -8,7 +8,7 @@ Module ownership needs an executable constraint. The original architecture tests
 
 ## Decision
 
-Use Fallow 3.45.0 as an exact project dev dependency. Bun installs the platform binary from the lockfile; no global install, downloaded CLI at check time, TypeScript downgrade, or Rust toolchain is required. This replaces the custom graph tests and the dependency-cruiser/SWC dependencies. Renovate proposes Fallow pin and lockfile updates for review; a bump must preserve the resolved gate policy.
+Use Fallow 3.45.0 as an exact project dev dependency. pnpm installs the platform binary from the lockfile; no global install, downloaded CLI at check time, TypeScript downgrade, or Rust toolchain is required. This replaces the custom graph tests and the dependency-cruiser/SWC dependencies. Renovate proposes Fallow pin and lockfile updates for review; a bump must preserve the resolved gate policy.
 
 Declare explicit zones and allowed dependencies in `.fallowrc.json`. Public module files compose private implementation folders. `src/search/` is private to `src/search.ts`; CLI, HTTP, Google mapping, and browser views follow the same convention. `src/domain/` contains deliberately shared schema/value interfaces. `http-options.ts` and `cli-output.ts` are separate public interfaces with concrete callers. Every analyzed source file must belong to a zone, including unreachable files.
 

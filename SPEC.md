@@ -1,6 +1,6 @@
 # Meeting Finder specification
 
-Status: implemented F01–F10 baseline. The capabilities and constraints below are derived from the Spanish functional specification that accompanied the Effect v4 rewrite of the original proof of concept; this English document is the project source for the rebuild. Repository checks run through `mise run check`. Publication remains a separate step.
+Status: implemented F01–F10 baseline. The capabilities and constraints below are derived from the Spanish functional specification that accompanied the Effect v4 rewrite of the original proof of concept; this English document is the project source for the rebuild. Repository checks run through `hk check --all`. Publication remains a separate step.
 
 The baseline uses TypeScript 7.0.2, Effect 4.1.6, Bun 1.4.2, Effect UI, `gws`, a local web application, CLI, and local HTTP API. Domain behavior in this document is independent of implementation details.
 

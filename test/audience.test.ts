@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { MeetingFinder } from "../src/meeting-finder.js";
 import { CalendarAvailability, Directory } from "../src/providers.js";
 import { providerUnavailable } from "../src/errors.js";

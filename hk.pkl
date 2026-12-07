@@ -1,38 +1,64 @@
 amends "package://github.com/jdx/hk/releases/download/v2.5.0/hk@2.5.0#/Config.pkl"
-import "package://github.com/jdx/hk/releases/download/v2.5.0/hk@2.5.0#/Builtins.pkl"
 
-steps {
+local stagedChecks = new Mapping {
   ["format"] {
-    glob = List("*.json", ".oxlintrc.json", ".fallow*.json", "*.md", "*.ts", ".github/**/*.yml", ".github/**/*.yaml", "src/**/*.ts", "src/**/*.md", "test/**/*.ts", "web/**/*.ts", "site/**/*.ts", "site/**/*.html", "site/**/*.css", "web/**/*.html", "web/**/*.css", "docs/**/*.md", "docs/**/*.ts", "docs/**/*.html", "docs/**/*.css", "vite.config.ts")
-    check = "bunx --no-install oxfmt --check {{files}}"
-    fix = "bunx --no-install oxfmt --write {{files}}"
+    glob = List("**/*.json", "**/*.md", "**/*.ts", "**/*.html", "**/*.css", ".github/**/*.yml", ".github/**/*.yaml", "pnpm-workspace.yaml")
+    check = "pnpm exec vp fmt --check {{files}}"
+    fix = "pnpm exec vp fmt {{files}}"
   }
   ["lint"] {
-    glob = List("*.json", ".oxlintrc.json", "*.toml", "*.ts", "src/**/*.ts", "test/**/*.ts", "web/**/*.ts", "site/**/*.ts", "site/**/*.html", "site/**/*.css", "docs/**/*.ts", "vite.config.ts")
-    check = "bun run lint"
-  }
-  ["boundaries"] {
-    glob = List("*.json", ".fallow*.json", "*.toml", "*.ts", "bun.lock", "src/**/*.ts", "test/**/*.ts", "web/**/*.ts", "site/**/*.ts", "site/**/*.html", "site/**/*.css", "web/**/*.html", "web/**/*.css")
-    check = "bun run lint:boundaries"
-  }
-  ["typecheck"] {
-    glob = List("*.json", "*.toml", "*.ts", "src/**/*.ts", "test/**/*.ts", "web/**/*.ts", "site/**/*.ts", "site/**/*.html", "site/**/*.css", "docs/**/*.ts", "vite.config.ts")
-    check = "bun run typecheck"
-    exclusive = true
-  }
-  ["effect-diagnostics"] {
-    glob = List("*.json", "*.toml", "*.ts", "src/**/*.ts", "test/**/*.ts", "web/**/*.ts", "site/**/*.ts", "site/**/*.html", "site/**/*.css", "docs/**/*.ts", "vite.config.ts")
-    check = "bun run effect:diagnostics"
-    exclusive = true
-  }
-  ["tests"] {
-    glob = List("*.json", "*.toml", "*.ts", "src/**/*.ts", "test/**/*.ts", "web/**/*.ts", "site/**/*.ts", "site/**/*.html", "site/**/*.css", "docs/**/*.ts", "vite.config.ts")
-    check = "bun run test"
-    exclusive = true
+    glob = List("**/*.ts")
+    check = "pnpm exec vp lint {{files}}"
   }
   ["jactionlint"] {
     glob = List(".github/workflows/*.yml", ".github/workflows/*.yaml")
-    batch = true
     check = "jactionlint {{files}}"
+  }
+}
+
+local fullChecks = new Mapping {
+  ["static"] {
+    check = "pnpm exec vp check"
+    exclusive = true
+  }
+  ["boundaries"] {
+    check = "pnpm exec vp run lint:boundaries"
+  }
+  ["effect-diagnostics"] {
+    check = "pnpm exec vp run effect:diagnostics"
+    exclusive = true
+  }
+  ["tests"] {
+    check = "pnpm exec vp run test:all"
+    exclusive = true
+  }
+  ["jactionlint"] {
+    check = "mise run lint-actions"
+  }
+  ["secrets"] {
+    check = "mise run scan-secrets"
+  }
+}
+
+hooks {
+  ["check"] {
+    steps = fullChecks
+  }
+  ["fix"] {
+    steps = stagedChecks
+  }
+  ["pre-commit"] {
+    stash = "git"
+    steps = stagedChecks
+  }
+  ["pre-push"] {
+    steps = fullChecks
+  }
+  ["commit-msg"] {
+    steps {
+      ["conventional-commit"] {
+        check = "hk util check-conventional-commit {{commit_msg_file}}"
+      }
+    }
   }
 }

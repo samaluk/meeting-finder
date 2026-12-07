@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { participantsFor, simulate } from "../site/simulation.js";
 
 describe("public simulated demo through MeetingFinder.search", () => {

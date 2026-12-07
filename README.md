@@ -10,17 +10,17 @@ Install mise, then run:
 
 ```sh
 mise install
-mise run install
-bun run start -- init --demo
-bun run start -- resolve --demo
-bun run start -- search --demo
-bun run build
-bun run start -- serve --demo --port 4310
+pnpm install --frozen-lockfile
+pnpm exec vp run start -- init --demo
+pnpm exec vp run start -- resolve --demo
+pnpm exec vp run start -- search --demo
+pnpm exec vp run build
+pnpm exec vp run start -- serve --demo --port 4310
 ```
 
-`--demo` uses deterministic simulated directory and calendar services and makes no Google calls. Live mode reuses the user's authenticated `gws` command; it does not ask the application to collect credentials. The required OAuth scopes are therefore those granted by `gws` for the commands it uses (`calendar.freebusy.query`, Chat membership listing, Contacts group membership listing, and primary-calendar metadata), subject to the account and administrator policy; this repository does not maintain a second scope or credential configuration. `serve` starts the scoped local HTTP server and serves the built web client; it accepts `--config`, `--port`, and `--demo`. `bun run build` builds the web client.
+`--demo` uses deterministic simulated directory and calendar services and makes no Google calls. Live mode reuses the user's authenticated `gws` command; it does not ask the application to collect credentials. The required OAuth scopes are therefore those granted by `gws` for the commands it uses (`calendar.freebusy.query`, Chat membership listing, Contacts group membership listing, and primary-calendar metadata), subject to the account and administrator policy; this repository does not maintain a second scope or credential configuration. `serve` starts the scoped local HTTP server and serves the built web client; it accepts `--config`, `--port`, and `--demo`. `pnpm exec vp run build` builds the web client.
 
-Useful checks are `mise run check`, `bun run test`, `bun run typecheck`, `bun run effect:diagnostics`, `bun run lint`, and `bun run format:check`. The repository uses Oxfmt because Bun 1.4.2 has no formatter command. `hk` orchestrates the checks and `jactionlint` checks GitHub Actions workflows. Install this repository's local hook with `mise run setup-hooks`.
+Run `hk check --all` for the full CI gate or `vp check` for format, lint, and TypeScript checks. Run `vp run test:all` to rebuild both web targets and run the suite on Bun. Use `pnpm exec vp` wherever a global `vp` is unavailable. Install this repository's local hook with `mise run setup-hooks`.
 
 The test suite covers the domain facade, CLI process contract, provider processes, HTTP contract, and Effect UI views and updates. Live-provider tests use Google-shaped fixtures and fake processes, without credentials or real calendar queries. Effect diagnostics remain enabled. The pinned HTTP and process APIs report upstream instability warnings.
 
@@ -29,7 +29,7 @@ The test suite covers the domain facade, CLI process contract, provider processe
 To access the app from another device on your tailnet, use a dedicated Tailscale Serve HTTPS port and declare its exact origin:
 
 ```sh
-bun run start -- serve --demo --port 14310 --proxy-origin https://YOUR-MACHINE.YOUR-TAILNET.ts.net:8443
+pnpm exec vp run start -- serve --demo --port 14310 --proxy-origin https://YOUR-MACHINE.YOUR-TAILNET.ts.net:8443
 tailscale serve --bg --https=8443 http://127.0.0.1:14310
 ```
 
@@ -86,9 +86,9 @@ Results show rule satisfaction and actual available portions, including when the
 The `site/` directory is a static introduction and interactive simulated demo. It runs the real `MeetingFinder.search` facade with fictional calendars and a fixed clock. It has no Google adapter, calendar server, credential flow, browser storage, or analytics. The local application remains in `web/`.
 
 ```sh
-mise run build-site
+pnpm exec vp run build:site
 ```
 
-Import this repository into Vercel and use the committed `vercel.json`. It builds `dist/site` with frozen Bun dependencies; it does not deploy the local calendar server. The production Content Security Policy prohibits network connections from the page. Keep the Vercel project limited to the static output, and do not add Google credentials or calendar configuration as deployment environment variables.
+Import this repository into Vercel and use the committed `vercel.json` to build `dist/site` from the pnpm lockfile. The production Content Security Policy prohibits network connections from the page. Keep the Vercel project limited to the static output, and do not add Google credentials or calendar configuration as deployment environment variables.
 
 Read [SECURITY.md](SECURITY.md) before using live mode or reporting a vulnerability. `mise run scan-secrets` scans source files for known secret formats. This complements review; personal scheduling exports should stay outside the checkout.

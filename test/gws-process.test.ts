@@ -3,7 +3,7 @@ import { Effect, Layer } from "effect";
 import { chmod, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { GwsProcessTag, makeGwsProcessLive } from "../src/adapters/gws-process.js";
 import { ProviderConfigTest } from "../src/provider-config.js";
 
