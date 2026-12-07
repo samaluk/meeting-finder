@@ -1,5 +1,5 @@
 import { Effect, Layer } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { DemoCalendarAvailabilityLive, DemoDirectoryLive } from "../src/adapters/demo.js";
 import { makeHandler } from "../src/http.js";
 import { CalendarAvailability } from "../src/providers.js";

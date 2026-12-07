@@ -148,7 +148,7 @@
       },
       {
         "name": "tooling",
-        "patterns": ["vite.config.ts", "vitest.config.ts", "vite.site.config.ts"]
+        "patterns": ["vite.config.ts", "vite.site.config.ts"]
       },
       {
         "name": "site-simulation",

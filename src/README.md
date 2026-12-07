@@ -23,16 +23,16 @@ Copy this shape for a new module when implementation hiding is useful. Put the c
 
 **Dependency direction.** Domain contracts stay independent of application and transport code. Application rules depend on provider interfaces; composition supplies their implementations. Browser values and updates do not import server composition or rendering. Pure attendance and ranking functions can import shared types but cannot load the Effect runtime. Production cannot import tests. Every analyzed file must belong to a zone, so a new unclassified file fails the gate, even if no entry point imports it. Zone patterns use first-match order; put specific zones before broader ones.
 
-Run `mise run lint-boundaries` or `bun run lint:boundaries`. Both `mise run check` and `bun run check` include this gate. Fallow is an exact project dev dependency, installed through the Bun lockfile. Its Oxc parser handles TypeScript syntax without invoking the TypeScript compiler; TypeScript and Effect diagnostics retain their own checks. The [policy pack](../.fallow-policy.json) bans selected runtime packages in core/browser zones, runtime Effect imports in pure rules, and direct `Date.now` calls in application/search code. The `contracts` zone blocks production imports of the compatibility barrel.
+Run `vp run lint:boundaries`. The full `hk check --all` includes this gate. Fallow is an exact project dev dependency installed through the pnpm lockfile. Its Oxc parser handles TypeScript syntax without invoking the TypeScript compiler; TypeScript and Effect diagnostics retain their own checks. The [policy pack](../.fallow-policy.json) bans selected runtime packages in core/browser zones, runtime Effect imports in pure rules, and direct `Date.now` calls in application/search code. The `contracts` zone blocks production imports of the compatibility barrel.
 
 The gate runs `fallow architecture --fail-on-issues` for boundaries, policies, and cycles, followed by a focused unresolved-import check. Parse failures also fail the run. Runtime cycles, including lazy imports, are errors. Fallow excludes type-only edges from cycle detection, while boundary rules still check type-only imports. Boundary checks govern project files; package restrictions come from the explicit policy pack. These checks enforce declared dependencies, not conceptual cohesion or every possible side effect.
 
 Inspect the architecture before editing:
 
 ```sh
-bunx --no-install --bun fallow list --boundaries
-bunx --no-install --bun fallow guard src/search.ts src/search/attendance.ts
-bunx --no-install --bun fallow trace --path src/meeting-finder.ts src/search/attendance.ts
+pnpm exec fallow list --boundaries
+pnpm exec fallow guard src/search.ts src/search/attendance.ts
+pnpm exec fallow trace --path src/meeting-finder.ts src/search/attendance.ts
 ```
 
 For a review, `fallow health` and `fallow dupes` provide additional evidence about complexity and repeated code. They are advisory tools to investigate; they do not run as part of the architecture gate or automatically justify another module.

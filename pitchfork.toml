@@ -1,0 +1,10 @@
+[daemons.meeting-finder-api]
+run = ["pnpm", "exec", "vp", "run", "start", "--", "serve", "--demo"]
+mise = true
+ready_http = "http://127.0.0.1:4310/api/v1/config"
+
+[daemons.meeting-finder-web]
+run = ["pnpm", "exec", "vp", "dev"]
+mise = true
+depends = ["meeting-finder-api"]
+ready_http = "http://127.0.0.1:5173"

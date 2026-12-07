@@ -18,17 +18,13 @@
   "type": "module",
   "scripts": {
     "start": "bun src/main.ts",
-    "dev": "bun run build && bun run start -- serve",
-    "build": "vite build",
-    "typecheck": "tsc --noEmit",
-    "test": "bun run build && bun run build:site && bun --bun vitest run",
-    "lint": "oxlint .",
-    "lint:boundaries": "bunx --no-install --bun fallow architecture --fail-on-issues && bunx --no-install --bun fallow dead-code --unresolved-imports --fail-on-issues",
-    "format": "oxfmt --write .",
-    "format:check": "oxfmt --check .",
-    "effect:diagnostics": "effect-tsgo diagnostics --project tsconfig.json",
-    "check": "bun run format:check && bun run lint && bun run lint:boundaries && bun run typecheck && bun run effect:diagnostics && bun run test",
-    "build:site": "vite build --config vite.site.config.ts"
+    "dev": "vp run build && vp run start -- serve",
+    "build": "vp build",
+    "build:site": "vp build --config vite.site.config.ts",
+    "test:bun": "bun node_modules/vite-plus/bin/vp test run",
+    "test:all": "vp run build && vp run build:site && vp run test:bun",
+    "lint:boundaries": "fallow architecture --fail-on-issues && fallow dead-code --unresolved-imports --fail-on-issues",
+    "effect:diagnostics": "effect-tsgo diagnostics --project tsconfig.json"
   },
   "dependencies": {
     "@effect/platform-bun": "4.1.6",
@@ -42,14 +38,14 @@
     "@interfere/landmines": "0.1.0",
     "@types/bun": "1.4.2",
     "fallow": "3.45.0",
-    "oxfmt": "0.72.0",
-    "oxlint": "1.87.0",
     "typescript": "7.0.2",
-    "vite": "8.3.4",
-    "vitest": "5.0.3"
+    "vite-plus": "1.9.0"
   },
-  "engines": {
-    "node": ">=22.18.0"
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.22.1"
+    }
   },
-  "packageManager": "bun@1.4.2"
+  "packageManager": "pnpm@12.26.0"
 }

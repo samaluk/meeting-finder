@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "enabledManagers": ["bun"],
+  "enabledManagers": ["npm"],
   "packageRules": [
     {
       "matchPackageNames": ["!fallow"],

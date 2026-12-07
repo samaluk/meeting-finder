@@ -1,0 +1,19 @@
+diff --git a/dist/testing.mjs b/dist/testing.mjs
+index f073c3e64276fb571dbfccba85c8959e53c2be31..a589038197f8edfe25e9758c31e8efe01439649b 100644
+--- a/dist/testing.mjs
++++ b/dist/testing.mjs
+@@ -497,0 +498,3 @@ function literalKey(source, initial) {
++function isVitestRuntime(specifier) {
++	return specifier === "vitest" || specifier === "vite-plus/test";
++}
+@@ -504 +507 @@ function namespaceImport(source, initial, specifier) {
+-		return variable.defs.some(({ node: definition, parent }) => definition.type === "ImportNamespaceSpecifier" && parent?.type === "ImportDeclaration" && (specifier === void 0 ? parent.source.value === "vitest" || parent.source.value === "@jest/globals" : parent.source.value === specifier));
++		return variable.defs.some(({ node: definition, parent }) => definition.type === "ImportNamespaceSpecifier" && parent?.type === "ImportDeclaration" && (specifier === void 0 ? isVitestRuntime(parent.source.value) || parent.source.value === "@jest/globals" : parent.source.value === specifier));
+@@ -528 +531 @@ function framework(source, initial) {
+-			return parent.source.value === "vitest" && (name === "vi" || name === "vitest") || parent.source.value === "@jest/globals" && name === "jest";
++			return isVitestRuntime(parent.source.value) && (name === "vi" || name === "vitest") || parent.source.value === "@jest/globals" && name === "jest";
+@@ -1177,2 +1180,2 @@ const noTestDoubles = defineRule({
+-		const testCode = /(?:^|\/)(?:__tests__|tests?|testing|test-utils)(?:\/|$)|(?:^|[/.])(?:test|spec|fixture|mock|setup|commands)(?:\.[^/]*)?$/u.test(context.filename.replaceAll("\\", "/")) || source.ast.body.some((node) => node.type === "ImportDeclaration" && /^(?:vitest(?:\/|$)|@jest\/globals$|node:test$)/u.test(node.source.value));
+-		const vitestConfig = /(?:^|\/)vitest(?:\.[\w-]+)*\.config\.[cm]?[jt]s$/u.test(context.filename.replaceAll("\\", "/"));
++		const testCode = /(?:^|\/)(?:__tests__|tests?|testing|test-utils)(?:\/|$)|(?:^|[/.])(?:test|spec|fixture|mock|setup|commands)(?:\.[^/]*)?$/u.test(context.filename.replaceAll("\\", "/")) || source.ast.body.some((node) => node.type === "ImportDeclaration" && /^(?:vitest(?:\/|$)|vite-plus\/test(?:\/|$)|@jest\/globals$|node:test$)/u.test(node.source.value));
++		const vitestConfig = /(?:^|\/)vite(?:st)?(?:\.[\w-]+)*\.config\.[cm]?[jt]s$/u.test(context.filename.replaceAll("\\", "/"));

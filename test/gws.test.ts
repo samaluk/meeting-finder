@@ -1,5 +1,5 @@
 import { Effect, Exit, Layer } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { GwsCalendarAvailabilityLive, GwsDirectoryLive } from "../src/adapters/gws.js";
 import { GwsProcessTag, type GwsProcess } from "../src/adapters/gws-process.js";
 import { CalendarAvailability, Directory } from "../src/providers.js";
