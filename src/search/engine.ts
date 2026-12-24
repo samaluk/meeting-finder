@@ -17,6 +17,7 @@ const EngineSearchSchema = Schema.Struct({
   buffer: Schema.Int,
   minAttendance: Schema.Int,
   maxResults: Schema.Int,
+  calendars: Schema.Array(Schema.Array(IntervalSchema)),
   participants: Schema.Array(
     Schema.Struct({
       required: Schema.Boolean,
@@ -30,7 +31,7 @@ const EngineSearchSchema = Schema.Struct({
           pause: Schema.NullOr(IntervalSchema),
         }),
       ),
-      busy: Schema.Array(IntervalSchema),
+      calendars: Schema.Array(Schema.Int),
     }),
   ),
 });

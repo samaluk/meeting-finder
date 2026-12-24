@@ -50,7 +50,7 @@ vp run build
 
 ### Search engine
 
-The scheduling rules are Blood sources under `src/search/engine/rules/`, compiled into a committed WebAssembly module. The script installs the pinned toolchain into `~/.cache/meeting-finder` on first use: about 330 MB to download and 1 GB on disk. The lockfile covers Linux on x64 and arm64, and macOS on arm64. Only `hk check --all` and the pre-push hook need it.
+The scheduling rules are Blood sources under `src/search/engine/rules/`, compiled into a committed WebAssembly module. The script installs the pinned toolchain into `~/.cache/meeting-finder` on first use: about 330 MB to download and 1 GB on disk. The lockfile covers Linux on x64 and arm64, and macOS on arm64. Linux x64 is the reference platform for byte-identical rebuilds. Among the repository checks, only `hk check --all` and the pre-push hook need the toolchain.
 
 ```sh
 scripts/engine.sh test                                 # rules and generated schedules

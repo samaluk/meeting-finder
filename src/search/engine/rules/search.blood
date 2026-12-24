@@ -13,6 +13,7 @@ pub struct Search {
     pub buffer: i64,
     pub min_attendance: u64,
     pub max_results: u64,
+    pub calendars: Vec<Vec<Interval>>,
     pub participants: Vec<Participant>,
 }
 
@@ -94,7 +95,7 @@ priv fn without_overlaps(ranked: Vec<Slot>, limit: u64) -> Vec<Slot> {
 
 /// Weighs every meeting on the grid, then explains only the ones it returns.
 pub fn search(s: Search) -> Findings requires s.step > 0 && s.duration > 0 {
-    let blocked = [blocked_time(p.busy, s.buffer) for p in s.participants]
+    let blocked = [blocked_time(p, s.calendars, s.buffer) for p in s.participants]
     let portions: Vec<Interval> = []
     let valid: Vec<Slot> = []
     let refused: Vec<Slot> = []
@@ -105,13 +106,15 @@ pub fn search(s: Search) -> Findings requires s.step > 0 && s.duration > 0 {
         if start >= s.now {
             let slot = weigh(s, blocked, Interval { start, end: start + s.duration }, mut portions)
             if slot.conflicts == 0 && slot.count >= s.min_attendance { valid.push(slot) }
-            else if slot.count > 0 { refused.push(slot) }
+            else if valid.is_empty() && slot.count > 0 { refused.push(slot) }
         }
         start += s.step
     }
     valid.sort_by { a, b => a.rank(b) }
-    refused.sort_by { a, b => a.conflicts.cmp(b.conflicts).then(a.rank(b)) }
-    if valid.is_empty() { refused.truncate(std.num.min(BLOCKED_ALTERNATIVES, s.max_results)) } else { refused.clear() }
+    if valid.is_empty() {
+        refused.sort_by { a, b => a.conflicts.cmp(b.conflicts).then(a.rank(b)) }
+        refused.truncate(std.num.min(BLOCKED_ALTERNATIVES, s.max_results))
+    } else { refused.clear() }
     Findings {
         evaluated_count,
         valid_count: valid.len(),

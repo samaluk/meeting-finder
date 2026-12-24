@@ -27,7 +27,7 @@ pub enum Rule {
 @derive(std.Json, Copy, Eq, Show)
 pub struct Day { pub start: i64, pub shift: Option<Interval>, pub pause: Option<Interval> }
 
-/// `busy` lists every known block; `unknown` says some calendar could not be trusted.
+/// Indices refer to the search’s shared calendars. An unknown calendar prevents trusted attendance.
 @derive(std.Json, Eq, Show)
 pub struct Participant {
     pub required: bool,
@@ -35,7 +35,7 @@ pub struct Participant {
     pub rule: Rule,
     pub unknown: bool,
     pub days: Vec<Day>,
-    pub busy: Vec<Interval>,
+    pub calendars: Vec<u64>,
 }
 
 @derive(std.Json, Copy, Eq, Show)
@@ -56,8 +56,11 @@ pub struct Observation {
 }
 
 /// Sorts the blocks and joins those that meet once each is widened by the buffer.
-pub fn blocked_time(busy: Vec<Interval>, buffer: i64) -> Vec<Interval> {
-    let blocks = [Interval { start: b.start - buffer, end: b.end + buffer } for b in busy]
+pub fn blocked_time(p: Participant, calendars: Vec<Vec<Interval>>, buffer: i64) -> Vec<Interval> {
+    let blocks: Vec<Interval> = []
+    for index in p.calendars {
+        for b in calendars[index] { blocks.push(Interval { start: b.start - buffer, end: b.end + buffer }) }
+    }
     blocks.sort_by { a, b => a.start.cmp(b.start) }
     let joined: Vec<Interval> = []
     for block in blocks {

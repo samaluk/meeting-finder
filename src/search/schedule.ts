@@ -55,14 +55,23 @@ export const engineTerms = (
   request: ResolvedSearchAudience["request"],
   { windowStart, windowEnd }: SearchWindow,
   now: Temporal.Instant,
+  calendarIds: ReadonlyArray<string>,
+  calendars: CalendarSnapshot,
 ): Omit<EngineSearch, "participants"> => {
   const length = Number(windowEnd.epochNanoseconds - windowStart.epochNanoseconds);
+  const buffer = request.bufferMinutes * NANOS_PER_MINUTE;
+  const within = (moment: Moment) => offsetWithin(moment, windowStart, -buffer, length + buffer);
   return {
     window: length,
     now: offsetWithin(now, windowStart, 0, length),
     step: request.stepMinutes * NANOS_PER_MINUTE,
     duration: request.durationMinutes * NANOS_PER_MINUTE,
-    buffer: request.bufferMinutes * NANOS_PER_MINUTE,
+    buffer,
+    calendars: calendarIds.map((id) =>
+      (calendars.busyByCalendar.get(id) ?? [])
+        .map(({ start, end }) => ({ start: within(start), end: within(end) }))
+        .filter(({ start, end }) => start < end),
+    ),
     minAttendance: request.minAttendance,
     maxResults: request.maxResults,
   };
@@ -72,11 +81,9 @@ export const engineTerms = (
 export const engineParticipant = (
   participant: ResolvedParticipant,
   window: SearchWindow,
-  { window: length, buffer }: Pick<EngineSearch, "window" | "buffer">,
+  calendarIds: ReadonlyArray<string>,
   calendars: CalendarSnapshot,
 ): EngineParticipant => {
-  const within = (moment: Moment) =>
-    offsetWithin(moment, window.windowStart, -buffer, length + buffer);
   return {
     required: participant.required,
     weight: participant.weight,
@@ -85,9 +92,6 @@ export const engineParticipant = (
       (id) => calendars.unknownCalendars.has(id) || !calendars.busyByCalendar.has(id),
     ),
     days: localDays(participant, window),
-    busy: participant.calendarIds
-      .flatMap((id) => calendars.busyByCalendar.get(id) ?? [])
-      .map(({ start, end }) => ({ start: within(start), end: within(end) }))
-      .filter(({ start, end }) => start < end),
+    calendars: participant.calendarIds.map((id) => calendarIds.indexOf(id)),
   };
 };

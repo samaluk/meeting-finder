@@ -34,9 +34,9 @@ export const searchAudience = (
     const availability = yield* service.query(calendarIds, queryStart, queryEnd);
     const calendars = yield* readCalendarSnapshot(availability, calendarIds, queryStart, queryEnd);
     const now = Temporal.Instant.fromEpochMilliseconds(yield* Clock.currentTimeMillis);
-    const terms = engineTerms(audience.request, window, now);
+    const terms = engineTerms(audience.request, window, now, calendarIds, calendars);
     const participants = yield* inTurns(audience.participants, (participant) =>
-      engineParticipant(participant, window, terms, calendars),
+      engineParticipant(participant, window, calendarIds, calendars),
     );
     const found = yield* runEngine({ ...terms, participants });
     const present = (choice: EngineChoice) =>

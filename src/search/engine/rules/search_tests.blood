@@ -2,18 +2,18 @@ namespace meetings
 
 priv fn minutes(start: i64, end: i64) -> Interval { Interval { start: start * MINUTE, end: end * MINUTE } }
 
-priv fn person(required: bool, weight: i64, busy: Vec<Interval>) -> Participant {
+priv fn person(required: bool, weight: i64, calendars: Vec<u64>) -> Participant {
     Participant {
         required,
         weight,
         rule: .Full,
         unknown: false,
         days: [Day { start: 0, shift: .Some(minutes(0, 1000)), pause: .None }],
-        busy: busy.clone(),
+        calendars: calendars.clone(),
     }
 }
 
-priv fn hourly(hours: i64, participants: Vec<Participant>) -> Search {
+priv fn hourly(hours: i64, participants: Vec<Participant>, calendars: Vec<Vec<Interval>>) -> Search {
     Search {
         window: hours * 60 * MINUTE,
         now: 0,
@@ -23,6 +23,7 @@ priv fn hourly(hours: i64, participants: Vec<Participant>) -> Search {
         min_attendance: 1,
         max_results: 10,
         participants: participants.clone(),
+        calendars: calendars.clone(),
     }
 }
 
@@ -31,24 +32,24 @@ priv fn starts(choices: Vec<Choice>) -> Vec<i64> { [c.meeting.start / MINUTE for
 test "weight outranks headcount, headcount outranks an earlier start" {
     let found = search(hourly(4, [
         person(true, 1, []),
-        person(false, 4, [minutes(60, 180)]),
-        person(false, 2, [minutes(0, 60)]),
-        person(false, 2, [minutes(0, 60), minutes(120, 180)]),
-    ]))
+        person(false, 4, [0]),
+        person(false, 2, [1]),
+        person(false, 2, [1, 2]),
+    ], [[minutes(60, 180)], [minutes(0, 60)], [minutes(120, 180)]]))
     assert starts(found.candidates) == [180, 60, 0, 120]
     assert [c.available_weight for c in found.candidates] == [9, 5, 5, 3]
     assert [c.available_count for c in found.candidates] == [4, 3, 2, 2]
 }
 
 test "a percentage rule attends the first of two equally long blocks" {
-    let half = person(true, 1, [minutes(20, 40)])
+    let half = person(true, 1, [0])
     half.rule = .Percentage { percent: 30 }
-    let found = search(hourly(1, [half]))
+    let found = search(hourly(1, [half], [[minutes(20, 40)]]))
     assert found.candidates[0].participants[0].observation.attendance == .Some(minutes(0, 20))
 }
 
 test "a tie keeps the earlier meeting and drops the ones it overlaps" {
-    let s = hourly(3, [person(true, 1, [])])
+    let s = hourly(3, [person(true, 1, [])], [])
     s.step = 30 * MINUTE
     let found = search(s)
     assert found.evaluated_count == 5
@@ -57,23 +58,23 @@ test "a tie keeps the earlier meeting and drops the ones it overlaps" {
 }
 
 test "an exact half of a tenth rounds up" {
-    let found = search(hourly(1, [person(true, 3, []), person(false, 1997, [minutes(0, 60)])]))
+    let found = search(hourly(1, [person(true, 3, []), person(false, 1997, [0])], [[minutes(0, 60)]]))
     assert [c.score for c in found.candidates] == [2]
 }
 
 test "blocked meetings rank by required conflicts first and need someone who can attend" {
     let found = search(hourly(3, [
-        person(true, 1, [minutes(0, 180)]),
-        person(true, 1, [minutes(0, 120)]),
-        person(false, 50, [minutes(60, 180)]),
-    ]))
+        person(true, 1, [0]),
+        person(true, 1, [1]),
+        person(false, 50, [2]),
+    ], [[minutes(0, 180)], [minutes(0, 120)], [minutes(60, 180)]]))
     assert found.candidates.is_empty()
     assert starts(found.blocked) == [120, 0]
     assert [c.conflicts.clone() for c in found.blocked] == [[0], [0, 1]]
 }
 
 test "a block that ends one buffer before the meeting leaves it free" {
-    let s = hourly(1, [person(true, 1, [minutes(-30, -10)])])
+    let s = hourly(1, [person(true, 1, [0])], [[minutes(-30, -10)]])
     s.buffer = 10 * MINUTE
     assert search(s).valid_count == 1
     s.buffer = 10 * MINUTE + 1
@@ -122,7 +123,7 @@ priv fn any_participant(mut t: std.Tape, window: i64, duration: i64) -> Particip
         rule: any_rule(mut t, duration),
         unknown: t.pick(8) == 0,
         days,
-        busy: t.vec(4) { mut t => any_busy(mut t, window) },
+        calendars: if t.pick(4) == 0 { [0, 1] } else { [t.pick(3)] },
     }
 }
 
@@ -139,6 +140,7 @@ priv fn any_search(mut t: std.Tape) -> Search {
         buffer: t.int_span(0, 2) * TICK,
         min_attendance: t.uint_span(1, participants.len()),
         max_results: t.uint_span(1, 6),
+        calendars: [t.vec(4) { mut t => any_busy(mut t, window) } for _ in 0..3],
         participants,
     }
 }
@@ -153,12 +155,14 @@ priv fn working(p: Participant, moment: i64) -> bool {
     p.days.any({ d => d.shift is .Some(shift) && holds(shift, moment) }) && !pausing(p, moment)
 }
 
-priv fn occupied(p: Participant, buffer: i64, moment: i64) -> bool {
-    p.busy.any({ b => holds(Interval { start: b.start - buffer, end: b.end + buffer }, moment) })
+priv fn occupied(p: Participant, s: Search, moment: i64) -> bool {
+    p.calendars.any({ i =>
+        s.calendars[i].any({ b => holds(Interval { start: b.start - s.buffer, end: b.end + s.buffer }, moment) })
+    })
 }
 
 /// Reads one participant's meeting one tick at a time, straight from the specification.
-priv fn witness(p: Participant, buffer: i64, meeting: Interval) -> Explanation {
+priv fn witness(p: Participant, s: Search, meeting: Interval) -> Explanation {
     let portions: Vec<Interval> = []
     let (away, paused, busy) = (false, false, false)
     let moment = meeting.start
@@ -166,8 +170,8 @@ priv fn witness(p: Participant, buffer: i64, meeting: Interval) -> Explanation {
         let next = moment + TICK
         if !working(p, moment) { away = true }
         if pausing(p, moment) { paused = true }
-        if occupied(p, buffer, moment) { busy = true }
-        if working(p, moment) && !occupied(p, buffer, moment) && !p.unknown {
+        if occupied(p, s, moment) { busy = true }
+        if working(p, moment) && !occupied(p, s, moment) && !p.unknown {
             let last = portions.len()
             if last > 0 && portions[last - 1].end == moment { portions[last - 1].end = next }
             else { portions.push(Interval { start: moment, end: next }) }
@@ -197,7 +201,7 @@ priv fn witness(p: Participant, buffer: i64, meeting: Interval) -> Explanation {
 }
 
 priv fn judge(s: Search, meeting: Interval) -> Choice {
-    let participants = [witness(p, s.buffer, meeting) for p in s.participants]
+    let participants = [witness(p, s, meeting) for p in s.participants]
     let (total, weight, count): (i64, i64, u64) = (0, 0, 0)
     let conflicts: Vec<u64> = []
     for i in 0..participants.len() {
