@@ -1,0 +1,152 @@
+namespace meetings
+
+const MINUTE: i64 = 60_000_000_000
+
+/// A half-open interval in nanoseconds since the search window opened.
+@derive(std.Json, Copy, Eq, Show)
+pub struct Interval { pub start: i64, pub end: i64 }
+
+pub fn Interval.length(i: Interval) -> i64 { i.end - i.start }
+
+pub fn Interval.overlaps(a: Interval, b: Interval) -> bool { a.start < b.end && b.start < a.end }
+
+priv fn Interval.clip(i: Interval, to: Interval) -> Interval {
+    Interval { start: std.num.max(i.start, to.start), end: std.num.min(i.end, to.end) }
+}
+
+@derive(std.Json, Copy, Eq, Show)
+@std.Json(tag: "type", rename_all: "camelCase")
+pub enum Rule {
+    Full,
+    Start { minutes: i64 },
+    End { minutes: i64 },
+    Percentage { percent: i64 },
+}
+
+/// A local day that lasts until the next one starts. A day off has no `shift`.
+@derive(std.Json, Copy, Eq, Show)
+pub struct Day { pub start: i64, pub shift: Option<Interval>, pub pause: Option<Interval> }
+
+/// `busy` lists every known block; `unknown` says some calendar could not be trusted.
+@derive(std.Json, Eq, Show)
+pub struct Participant {
+    pub required: bool,
+    pub weight: i64,
+    pub rule: Rule,
+    pub unknown: bool,
+    pub days: Vec<Day>,
+    pub busy: Vec<Interval>,
+}
+
+@derive(std.Json, Copy, Eq, Show)
+@std.Json(rename_all: "snake_case")
+pub enum State { Free, Busy, OutsideHours, Unknown }
+
+@derive(std.Json, Copy, Eq, Show)
+@std.Json(rename_all: "snake_case")
+pub enum OutsideReason { DayOff, Pause, Hours }
+
+@derive(std.Json, Copy, Eq, Show)
+pub struct Observation {
+    pub state: State,
+    pub reason: Option<OutsideReason>,
+    pub attendance: Option<Interval>,
+    pub available: i64,
+    pub longest: i64,
+}
+
+/// Sorts the blocks and joins those that meet once each is widened by the buffer.
+pub fn blocked_time(busy: Vec<Interval>, buffer: i64) -> Vec<Interval> {
+    let blocks = [Interval { start: b.start - buffer, end: b.end + buffer } for b in busy]
+    blocks.sort_by { a, b => a.start.cmp(b.start) }
+    let joined: Vec<Interval> = []
+    for block in blocks {
+        let last = joined.len()
+        if last > 0 && block.start <= joined[last - 1].end {
+            joined[last - 1].end = std.num.max(joined[last - 1].end, block.end)
+        } else {
+            joined.push(block)
+        }
+    }
+    joined
+}
+
+/// The parts of `day` inside `meeting` before and after its pause. Either can be empty.
+priv fn Day.working(day: Day, meeting: Interval) -> (Interval, Interval) {
+    let nothing = Interval { start: meeting.end, end: meeting.end }
+    let .Some(hours) = day.shift else { return (nothing, nothing) }
+    let shift = hours.clip(meeting)
+    if shift.length() <= 0 { return (nothing, nothing) }
+    let .Some(pause) = day.pause else { return (shift, nothing) }
+    if !day.pauses(meeting) { return (shift, nothing) }
+    (
+        Interval { start: shift.start, end: std.num.max(shift.start, pause.start) },
+        Interval { start: std.num.min(shift.end, pause.end), end: shift.end },
+    )
+}
+
+/// Clock changes can leave a pause without any length. It then interrupts nothing.
+priv fn Day.pauses(day: Day, meeting: Interval) -> bool {
+    let .Some(hours) = day.shift else { return false }
+    let .Some(pause) = day.pause else { return false }
+    let shift = hours.clip(meeting)
+    shift.length() > 0 && pause.length() > 0 && shift.overlaps(pause)
+}
+
+priv fn push_free(mut portions: Vec<Interval>, blocks: Vec<Interval>, open: Interval) {
+    let from = open.start
+    for i in blocks.view_of().partition_point({ b => b.end <= open.start })..blocks.len() {
+        if blocks[i].start >= open.end { break }
+        if blocks[i].start > from { portions.push(Interval { start: from, end: blocks[i].start }) }
+        from = blocks[i].end
+    }
+    if from < open.end { portions.push(Interval { start: from, end: open.end }) }
+}
+
+priv fn attended(rule: Rule, meeting: Interval, portions: Vec<Interval>, longest: Option<Interval>) -> Option<Interval> {
+    let .Some(best) = longest else { return .None }
+    match rule {
+        .Full => if best.length() == meeting.length() { longest } else { .None },
+        .Percentage { percent } => if best.length() * 100 >= meeting.length() * percent { longest } else { .None },
+        .Start { minutes } => portions.find({ p => p.start == meeting.start && p.length() >= minutes * MINUTE }),
+        .End { minutes } => portions.find({ p => p.end == meeting.end && p.length() >= minutes * MINUTE }),
+    }
+}
+
+/// Replaces `portions` with the participant's trusted free time inside `meeting`.
+pub fn observe(p: Participant, blocks: Vec<Interval>, meeting: Interval, mut portions: Vec<Interval>) -> Observation {
+    portions.clear()
+    let today = p.days.view_of().partition_point({ d => d.start <= meeting.start }) - 1
+    let working: i64 = 0
+    let pauses = false
+    for i in today..p.days.len() {
+        if p.days[i].start > meeting.end { break }
+        let (before, after) = p.days[i].working(meeting)
+        working += before.length() + after.length()
+        if p.days[i].pauses(meeting) { pauses = true }
+        if !p.unknown {
+            push_free(mut portions, blocks, before)
+            push_free(mut portions, blocks, after)
+        }
+    }
+    let available: i64 = 0
+    let longest: Option<Interval> = .None
+    for portion in portions {
+        available += portion.length()
+        if longest is .Some(best) && best.length() >= portion.length() { continue }
+        longest = .Some(portion)
+    }
+    let reason: Option<OutsideReason> = if working == meeting.length() { .None }
+        else if p.days[today].shift.is_none() { .Some(.DayOff) }
+        else if pauses { .Some(.Pause) }
+        else { .Some(.Hours) }
+    let next = blocks.view_of().partition_point({ b => b.end <= meeting.start })
+    let is_busy = next < blocks.len() && blocks[next].start < meeting.end
+    Observation {
+        state: if reason.is_some() { .OutsideHours } else if is_busy { .Busy } else if p.unknown { .Unknown } else { .Free },
+        reason,
+        attendance: attended(p.rule, meeting, portions, longest),
+        available,
+        longest: if longest is .Some(best) { best.length() } else { 0 },
+    }
+}

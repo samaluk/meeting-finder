@@ -376,6 +376,74 @@ describe("MeetingFinder.search", () => {
     ]);
   });
 
+  it.each([
+    {
+      change: "skips",
+      date: "2030-03-10",
+      breakStart: "02:00",
+      breakEnd: "03:00",
+      free: [5, 6, 7],
+    },
+    {
+      change: "repeats",
+      date: "2030-11-03",
+      breakStart: "01:00",
+      breakEnd: "02:00",
+      free: [4, 7, 8],
+    },
+  ])("resolves a break in the hour a clock change $change", async (dst) => {
+    const { date, breakStart, breakEnd, free } = dst;
+    const result = await runSearch(
+      request({
+        startDate: date,
+        endDate: date,
+        timeZone: "America/New_York",
+        maxResults: 10,
+        participants: [
+          {
+            id: "night",
+            required: true,
+            timeZone: "America/New_York",
+            workingHours: { start: "00:00", end: "04:00", days: [7], breakStart, breakEnd },
+          },
+        ],
+      }),
+    );
+    expect(result.candidates.map(({ start }) => start)).toEqual(
+      free.map((hour) => `${date}T0${hour}:00:00Z`),
+    );
+  });
+
+  it("explains a meeting broken into more free portions than usual", async () => {
+    const start = Date.parse("2030-01-07T12:00:00Z");
+    const afternoon = {
+      timeZone: "UTC",
+      workingHours: { start: "12:00", end: "20:00", days: [1] },
+    };
+    const fragmented = Array.from({ length: 96 }, (_, index) => ({
+      start: new Date(start + index * 5 * 60_000).toISOString(),
+      end: new Date(start + (index * 5 + 1) * 60_000).toISOString(),
+    }));
+    const result = await runSearch(
+      request({
+        durationMinutes: 480,
+        maxResults: 1,
+        participants: [
+          { ...participant("anchor", true, 1), ...afternoon },
+          {
+            ...participant("fragmented", true, 1),
+            ...afternoon,
+            attendanceRule: { type: "end", minutes: 4 },
+          },
+        ],
+      }),
+      { fragmented },
+    );
+    const best = result.candidates[0]?.participants[1];
+    expect(best?.availableIntervals).toHaveLength(96);
+    expect(best).toMatchObject({ availableMinutes: 384, longestAvailableMinutes: 4 });
+  });
+
   it("returns provider failures for invalid or incomplete coverage", async () => {
     const service = {
       query: (_calendarIds: ReadonlyArray<string>, timeMin: string, _timeMax: string) =>

@@ -48,6 +48,17 @@ vp run effect:diagnostics
 vp run build
 ```
 
+### Search engine
+
+The scheduling rules are Blood sources under `src/search/engine/rules/`, compiled into a committed WebAssembly module. The script installs the pinned toolchain into `~/.cache/meeting-finder` on first use: about 330 MB to download and 1 GB on disk. The lockfile covers Linux on x64 and arm64, and macOS on arm64. Only `hk check --all` and the pre-push hook need it.
+
+```sh
+scripts/engine.sh test                                 # rules and generated schedules
+scripts/engine.sh test -k tick-by-tick --seeds 100:50  # more generated schedules
+scripts/engine.sh build                                # regenerate the module after a change
+scripts/engine.sh check                                # what hk and CI run
+```
+
 Effect diagnostics are a real gate and must not be suppressed. Keep time injectable through `Clock` and provider services simulated in tests. Live Google calls belong behind `GwsProcess`; `gws` authentication is an external prerequisite and no credentials belong in tests or this repository.
 
 Use the ownership map in [design.md](design.md) and the [module-interface guide](../src/README.md) when placing new behavior. Keep pure scheduling rules separate from provider acquisition, import concrete schema owners in production, and leave provider selection in `src/layers.ts`. The Fallow gate in hk checks private interfaces, dependency direction, coverage, runtime cycles, and targeted import policies. Its separate unresolved-import check catches misspelled module paths. Type-only imports remain subject to boundaries, but are excluded from cycle detection.

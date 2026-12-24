@@ -12,7 +12,7 @@ Those dependencies made it harder to change one rule or adapter without loading 
 
 Give each domain contract an owner under `src/domain/`. Keep `src/contracts.ts` as a compatibility reexport and have production modules import concrete owners. Reuse schemas for directory results, source summaries, participant policy, and mode rather than defining transport copies.
 
-Decode unknown requests and apply search defaults at the facade boundary in `src/request-decoding.ts`. Audience resolution consumes typed requests. Search coordinates the availability service, response validation, Clock, and candidate grid; pure attendance, interval, scoring, ranking, and selection functions live under `src/search/`, private to `src/search.ts`. Keep Effect services for external capabilities rather than introducing a service for each helper.
+Decode unknown requests and apply search defaults at the facade boundary in `src/request-decoding.ts`. Audience resolution consumes typed requests. Search coordinates the availability service, response validation, Clock, and candidate grid; pure attendance, interval, scoring, ranking, and selection functions live under `src/search/`, private to `src/search.ts`. [ADR 0007](0007-blood-search-engine.md) later moved those functions into one Blood engine. Keep Effect services for external capabilities rather than introducing a service for each helper.
 
 Split Google mapping by provider responsibility behind the existing services. Share one bounded JSON/pagination client and the same group expansion paths. Keep subprocess lifetime, timeout, retry, and byte limits in the scoped process adapter. Continue selecting live and demo layers only in `src/layers.ts`.
 

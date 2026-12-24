@@ -39,11 +39,7 @@
       },
       {
         "name": "search-rules",
-        "patterns": [
-          "src/search/interval.ts",
-          "src/search/attendance.ts",
-          "src/search/candidates.ts"
-        ]
+        "patterns": ["src/search/schedule.ts", "src/search/explanations.ts"]
       },
       {
         "name": "search-internal",

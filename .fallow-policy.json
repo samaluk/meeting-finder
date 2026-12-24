@@ -53,7 +53,7 @@
       "zones": ["search-rules"],
       "specifiers": ["effect", "@effect/platform-bun", "@effect/platform-browser", "@effect/ui"],
       "ignoreTypeOnly": true,
-      "message": "Attendance, interval, and ranking functions receive values. Use Effect in search orchestration."
+      "message": "Schedule and explanation functions receive values. Use Effect in search orchestration."
     },
     {
       "id": "application-uses-clock",

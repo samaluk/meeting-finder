@@ -8,17 +8,18 @@ The schema owners are under `src/domain/`: values, participant policy, requests,
 
 `src/request-decoding.ts` decodes and defaults unknown input at the facade. `RequestInputSchema` and `SearchInputSchema` distinguish resolution-compatible input from a request ready for search. Audience and search code consume typed values, and search carries a `NormalizedSearchRequest` rather than applying another set of defaults. `src/audience.ts` owns local person/email expansion, identity normalization, deduplication, source precedence, overrides, limits, and provenance. It classifies sources once and passes only external collection references to `Directory.expand`; required status and weight remain application policy.
 
-`src/search.ts` orchestrates validation, the availability query, the evaluation clock, and candidate evaluation. The scheduling modules isolate the rules:
+`src/search.ts` orchestrates validation, the availability query, the evaluation clock, and candidate evaluation. The modules under `src/search/` split the work:
 
-| Module                 | Responsibility                                                               |
-| ---------------------- | ---------------------------------------------------------------------------- |
-| `search/window.ts`     | Validate search rules and construct the inclusive local-date window          |
-| `search/calendars.ts`  | Validate provider coverage and construct a trusted calendar snapshot         |
-| `search/interval.ts`   | Compare and subtract half-open instant intervals                             |
-| `search/attendance.ts` | Intersect working rules with availability and evaluate continuous attendance |
-| `search/candidates.ts` | Score, rank, and select candidates without overlap                           |
+| Module                   | Responsibility                                                       |
+| ------------------------ | -------------------------------------------------------------------- |
+| `search/window.ts`       | Validate search rules and construct the inclusive local-date window  |
+| `search/calendars.ts`    | Validate provider coverage and construct a trusted calendar snapshot |
+| `search/schedule.ts`     | Resolve local policy and calendars into elapsed time for the engine  |
+| `search/engine.ts`       | Call the compiled Blood engine and decode its answer                 |
+| `search/engine/rules/`   | Walk the grid, evaluate attendance, score, rank, select, and explain |
+| `search/explanations.ts` | Present engine choices as instants, local times, and minutes         |
 
-Attendance, interval, and candidate functions are pure. They receive values and return values, without services, clocks, or transport dependencies. Effect remains responsible for typed failures, external operations, and interruption at the application boundary. The search loop yields periodically so a long evaluation remains cancellable.
+The engine, schedule, and explanation functions are pure. They receive values and return values, without services, clocks, or transport dependencies. Effect remains responsible for typed failures, external operations, and interruption at the application boundary. Schedule conversion and presentation yield between items so a long search remains cancellable. See [ADR 0007](adr/0007-blood-search-engine.md).
 
 `src/domain/availability.ts` owns the shared pure interpretation of busy intervals and coverage. Malformed entries make availability unknown while valid busy blocks remain available for conflict explanations. Missing busy arrays are unknown, and coverage must contain the entire positive requested interval. Google validates each batch and search independently validates every provider result through these same rules.
 
