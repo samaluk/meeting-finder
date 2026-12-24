@@ -28,6 +28,9 @@ local fullChecks = new Mapping {
     check = "pnpm exec vp run effect:diagnostics"
     exclusive = true
   }
+  ["engine"] {
+    check = "scripts/engine.sh check"
+  }
   ["tests"] {
     check = "pnpm exec vp run test:all"
     exclusive = true

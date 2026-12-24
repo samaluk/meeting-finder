@@ -1,0 +1,263 @@
+namespace meetings
+
+priv fn minutes(start: i64, end: i64) -> Interval { Interval { start: start * MINUTE, end: end * MINUTE } }
+
+priv fn person(required: bool, weight: i64, calendars: Vec<u64>) -> Participant {
+    Participant {
+        required,
+        weight,
+        rule: .Full,
+        unknown: false,
+        days: [Day { start: 0, shift: .Some(minutes(0, 1000)), pause: .None }],
+        calendars: calendars.clone(),
+    }
+}
+
+priv fn hourly(hours: i64, participants: Vec<Participant>, calendars: Vec<Vec<Interval>>) -> Search {
+    Search {
+        window: hours * 60 * MINUTE,
+        now: 0,
+        step: 60 * MINUTE,
+        duration: 60 * MINUTE,
+        buffer: 0,
+        min_attendance: 1,
+        max_results: 10,
+        participants: participants.clone(),
+        calendars: calendars.clone(),
+    }
+}
+
+priv fn starts(choices: Vec<Choice>) -> Vec<i64> { [c.meeting.start / MINUTE for c in choices] }
+
+test "weight outranks headcount, headcount outranks an earlier start" {
+    let found = search(hourly(4, [
+        person(true, 1, []),
+        person(false, 4, [0]),
+        person(false, 2, [1]),
+        person(false, 2, [1, 2]),
+    ], [[minutes(60, 180)], [minutes(0, 60)], [minutes(120, 180)]]))
+    assert starts(found.candidates) == [180, 60, 0, 120]
+    assert [c.available_weight for c in found.candidates] == [9, 5, 5, 3]
+    assert [c.available_count for c in found.candidates] == [4, 3, 2, 2]
+}
+
+test "a percentage rule attends the first of two equally long blocks" {
+    let half = person(true, 1, [0])
+    half.rule = .Percentage { percent: 30 }
+    let found = search(hourly(1, [half], [[minutes(20, 40)]]))
+    assert found.candidates[0].participants[0].observation.attendance == .Some(minutes(0, 20))
+}
+
+test "a tie keeps the earlier meeting and drops the ones it overlaps" {
+    let s = hourly(3, [person(true, 1, [])], [])
+    s.step = 30 * MINUTE
+    let found = search(s)
+    assert found.evaluated_count == 5
+    assert found.valid_count == 5
+    assert starts(found.candidates) == [0, 60, 120]
+}
+
+test "an exact half of a tenth rounds up" {
+    let found = search(hourly(1, [person(true, 3, []), person(false, 1997, [0])], [[minutes(0, 60)]]))
+    assert [c.score for c in found.candidates] == [2]
+}
+
+test "blocked meetings rank by required conflicts first and need someone who can attend" {
+    let found = search(hourly(3, [
+        person(true, 1, [0]),
+        person(true, 1, [1]),
+        person(false, 50, [2]),
+    ], [[minutes(0, 180)], [minutes(0, 120)], [minutes(60, 180)]]))
+    assert found.candidates.is_empty()
+    assert starts(found.blocked) == [120, 0]
+    assert [c.conflicts.clone() for c in found.blocked] == [[0], [0, 1]]
+}
+
+test "a block that ends one buffer before the meeting leaves it free" {
+    let s = hourly(1, [person(true, 1, [0])], [[minutes(-30, -10)]])
+    s.buffer = 10 * MINUTE
+    assert search(s).valid_count == 1
+    s.buffer = 10 * MINUTE + 1
+    assert search(s).valid_count == 0
+}
+
+/// Generated schedules sit on this grid, so their edges often coincide.
+const TICK: i64 = 5 * MINUTE
+
+priv fn ticks(start: i64, end: i64) -> Interval { Interval { start: start * TICK, end: end * TICK } }
+
+priv fn any_day(mut t: std.Tape, start: i64, length: i64) -> Day {
+    if t.pick(8) == 0 { return Day { start: start * TICK, shift: .None, pause: .None } }
+    let opens = start + t.int_span(0, 4)
+    let shift = ticks(opens, if t.pick(8) == 0 { opens + t.int_span(-1, 4) } else { start + length - t.int_span(1, 4) })
+    if t.bool() { return Day { start: start * TICK, shift: .Some(shift), pause: .None } }
+    let pause = start + t.int_span(0, length - 1)
+    Day { start: start * TICK, shift: .Some(shift), pause: .Some(ticks(pause, pause + t.int_span(-1, 4))) }
+}
+
+priv fn any_busy(mut t: std.Tape, window: i64) -> Interval {
+    let start = t.int_span(-6, window + 2)
+    ticks(start, start + t.int_span(1, 6))
+}
+
+priv fn any_rule(mut t: std.Tape, duration: i64) -> Rule {
+    match t.pick(4) {
+        0 => .Full,
+        1 => .Start { minutes: 5 * t.int_span(1, duration) },
+        2 => .End { minutes: 5 * t.int_span(1, duration) },
+        _ => .Percentage { percent: 10 * t.int_span(1, 10) },
+    }
+}
+
+priv fn any_participant(mut t: std.Tape, window: i64, duration: i64) -> Participant {
+    let days: Vec<Day> = []
+    let start = -t.int_span(0, 12)
+    while start <= window {
+        let length = t.int_span(12, 48)
+        days.push(any_day(mut t, start, length))
+        start += length
+    }
+    Participant {
+        required: t.pick(4) == 0,
+        weight: t.int_span(1, 3),
+        rule: any_rule(mut t, duration),
+        unknown: t.pick(8) == 0,
+        days,
+        calendars: if t.pick(4) == 0 { [0, 1] } else { [t.pick(3)] },
+    }
+}
+
+priv fn any_search(mut t: std.Tape) -> Search {
+    let window = t.int_span(6, 60)
+    let duration = t.int_span(1, 10)
+    let participants: Vec<Participant> = [any_participant(mut t, window, duration)]
+    for _ in 0..t.pick(4) { participants.push(any_participant(mut t, window, duration)) }
+    Search {
+        window: window * TICK,
+        now: if t.pick(4) == 0 { t.int_span(0, window) * TICK } else { 0 },
+        step: t.int_span(1, 6) * TICK,
+        duration: duration * TICK,
+        buffer: t.int_span(0, 2) * TICK,
+        min_attendance: t.uint_span(1, participants.len()),
+        max_results: t.uint_span(1, 6),
+        calendars: [t.vec(4) { mut t => any_busy(mut t, window) } for _ in 0..3],
+        participants,
+    }
+}
+
+priv fn holds(i: Interval, moment: i64) -> bool { i.start <= moment && moment < i.end }
+
+priv fn pausing(p: Participant, moment: i64) -> bool {
+    p.days.any({ d => d.shift is .Some(shift) && d.pause is .Some(pause) && holds(shift, moment) && holds(pause, moment) })
+}
+
+priv fn working(p: Participant, moment: i64) -> bool {
+    p.days.any({ d => d.shift is .Some(shift) && holds(shift, moment) }) && !pausing(p, moment)
+}
+
+priv fn occupied(p: Participant, s: Search, moment: i64) -> bool {
+    p.calendars.any({ i =>
+        s.calendars[i].any({ b => holds(Interval { start: b.start - s.buffer, end: b.end + s.buffer }, moment) })
+    })
+}
+
+/// Reads one participant's meeting one tick at a time, straight from the specification.
+priv fn witness(p: Participant, s: Search, meeting: Interval) -> Explanation {
+    let portions: Vec<Interval> = []
+    let (away, paused, busy) = (false, false, false)
+    let moment = meeting.start
+    while moment < meeting.end {
+        let next = moment + TICK
+        if !working(p, moment) { away = true }
+        if pausing(p, moment) { paused = true }
+        if occupied(p, s, moment) { busy = true }
+        if working(p, moment) && !occupied(p, s, moment) && !p.unknown {
+            let last = portions.len()
+            if last > 0 && portions[last - 1].end == moment { portions[last - 1].end = next }
+            else { portions.push(Interval { start: moment, end: next }) }
+        }
+        moment = next
+    }
+    let available: i64 = 0
+    let longest: i64 = 0
+    for portion in portions {
+        available += portion.end - portion.start
+        longest = std.num.max(longest, portion.end - portion.start)
+    }
+    let whole = meeting.end - meeting.start
+    let qualifies: Vec<Interval> = [i for i in portions if match p.rule {
+        .Full => i == meeting,
+        .Start { minutes } => i.start == meeting.start && i.end - i.start >= minutes * MINUTE,
+        .End { minutes } => i.end == meeting.end && i.end - i.start >= minutes * MINUTE,
+        .Percentage { percent } => i.end - i.start == longest && 100 * longest >= percent * whole,
+    }]
+    let off = false
+    for d in p.days { if d.start <= meeting.start { off = d.shift.is_none() } }
+    let reason: Option<OutsideReason> = if !away { .None } else if off { .Some(.DayOff) }
+        else if paused { .Some(.Pause) } else { .Some(.Hours) }
+    let state: State = if away { .OutsideHours } else if busy { .Busy } else if p.unknown { .Unknown } else { .Free }
+    let attendance: Option<Interval> = if qualifies.is_empty() { .None } else { .Some(qualifies[0]) }
+    Explanation { observation: Observation { state, reason, attendance, available, longest }, portions }
+}
+
+priv fn judge(s: Search, meeting: Interval) -> Choice {
+    let participants = [witness(p, s, meeting) for p in s.participants]
+    let (total, weight, count): (i64, i64, u64) = (0, 0, 0)
+    let conflicts: Vec<u64> = []
+    for i in 0..participants.len() {
+        total += s.participants[i].weight
+        if participants[i].observation.attendance.is_some() {
+            weight += s.participants[i].weight
+            count += 1
+        } else if s.participants[i].required { conflicts.push(i) }
+    }
+    let score: i64 = 0
+    while (2 * score + 1) * total <= 2000 * weight { score += 1 }
+    Choice { meeting, score, available_weight: weight, total_weight: total, available_count: count, conflicts, participants }
+}
+
+priv fn beats(a: Choice, b: Choice) -> bool {
+    if a.conflicts.len() != b.conflicts.len() { return a.conflicts.len() < b.conflicts.len() }
+    if a.available_weight != b.available_weight { return a.available_weight > b.available_weight }
+    if a.available_count != b.available_count { return a.available_count > b.available_count }
+    a.meeting.start < b.meeting.start
+}
+
+/// Picks the best remaining choice each round instead of sorting.
+priv fn best_first(pool: Vec<Choice>, limit: u64, apart: bool) -> Vec<Choice> {
+    let picked: Vec<Choice> = []
+    while picked.len() < limit {
+        let open = [c.clone() for c in pool if !picked.any({ p =>
+            p.meeting == c.meeting || (apart && p.meeting.start < c.meeting.end && c.meeting.start < p.meeting.end)
+        })]
+        if open.is_empty() { break }
+        let best: u64 = 0
+        for i in 1..open.len() { if beats(open[i], open[best]) { best = i } }
+        picked.push(open[best].clone())
+    }
+    picked
+}
+
+priv fn search_slowly(s: Search) -> Findings {
+    let slots = [i.to_i64() * s.step for i in 0..1000 if i.to_i64() * s.step + s.duration <= s.window]
+    let judged = [judge(s, Interval { start, end: start + s.duration }) for start in slots if start >= s.now]
+    let valid = [c.clone() for c in judged if c.conflicts.is_empty() && c.available_count >= s.min_attendance]
+    let blocked = [c.clone() for c in judged if c.available_count > 0]
+    Findings {
+        evaluated_count: slots.len(),
+        valid_count: valid.len(),
+        candidates: best_first(valid, s.max_results, true),
+        blocked: if valid.is_empty() { best_first(blocked, std.num.min(5, s.max_results), false) } else { [] },
+    }
+}
+
+test "agrees with a tick-by-tick search on generated schedules" (seed: u64) {
+    verify.compare(.{ name: "search", seed: seed + 1, trials: 60 }, { mut t => any_search(mut t) }, { s => search(s) }, { s => search_slowly(s) })
+}
+
+test "answers malformed requests with where and what it expected" {
+    let response: Vec<u8> = [0u8 for _ in 0..256]
+    let length = respond("{\"window\":true}", mut response)
+    let answer = std.json.decode_bytes<Answer>(response.view_of()[0..length])?
+    assert answer is .Malformed { offset, expected } && offset == 10 && expected != ""
+}

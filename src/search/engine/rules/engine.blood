@@ -1,0 +1,21 @@
+namespace meetings
+
+@derive(std.Json)
+priv enum Answer {
+    @std.Json(rename_all: "camelCase") Found { findings: Findings },
+    Malformed { offset: u64, expected: str },
+}
+
+/// Answers a JSON `Search`. A result longer than `response` was not written: retry with that much room.
+@export("meeting_search")
+pub fn respond(request: [u8], mut response: [u8]) -> u64 {
+    let answer = try { Answer.Found { findings: search(std.json.decode_bytes<Search>(request)?) } } catch {
+        std.json.Bad { at, expected, .. } => Answer.Malformed { offset: at, expected },
+    }
+    let text = std.json.encode<Answer>(answer)
+    let bytes: [u8] = text
+    if bytes.len() <= response.len() { let _ = std.slice.copy_bytes(mut response, bytes) }
+    bytes.len()
+}
+
+pub fn root() -> u64 { 0 }

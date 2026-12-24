@@ -1,0 +1,8 @@
+/// `meetings`: deterministic meeting search, built to `../wasm.generated.ts`.
+Package {
+    name: "meetings"
+    entry: "meetings.root"
+    caps: []
+    test_deps: [Dep { name: "verify", source: .Blood }]
+    ffi: Ffi { symbols: ["meeting_*"] }
+}
