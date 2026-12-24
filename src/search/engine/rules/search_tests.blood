@@ -259,5 +259,5 @@ test "answers malformed requests with where and what it expected" {
     let response: Vec<u8> = [0u8 for _ in 0..256]
     let length = respond("{\"window\":true}", mut response)
     let answer = std.json.decode_bytes<Answer>(response.view_of()[0..length])?
-    assert answer is .Malformed { offset, .. } && offset == 10
+    assert answer is .Malformed { offset, expected } && offset == 10 && expected != ""
 }
