@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import type { RequestInput, SourceInput } from "./domain/request.js";
 import type { ResolvedAudience, SourceResolution } from "./domain/audience.js";
 import {
@@ -136,6 +136,13 @@ const resolveSource = (
     return sourceResolution(source, expanded, primaryId);
   });
 
+const expandTogether = <A, E, R>(expansions: ReadonlyArray<Effect.Effect<A, E, R>>) =>
+  Effect.scoped(
+    Effect.forEach(expansions, (expansion) => Effect.forkScoped(expansion)).pipe(
+      Effect.flatMap((fibers) => Effect.forEach(fibers, (fiber) => Fiber.join(fiber))),
+    ),
+  );
+
 const makeParticipant = (
   member: DirectoryMember,
   required: boolean,
@@ -221,14 +228,12 @@ export const resolveAudience = <R extends RequestInput>(
     const primary = yield* Effect.cached(Effect.map(directory.primary, normalizeId));
     const aliases = request.groupAliases ?? {};
     const defaults = request.participantDefaults;
-    const sourceResults: SourceResolution[] = [];
+    const sourceResults = yield* expandTogether(
+      (request.sources ?? []).map((source) => resolveSource(source, directory, aliases, primary)),
+    );
     const participants = new Map<string, ResolvedParticipant>();
 
-    for (const source of request.sources ?? []) {
-      const resolution = yield* resolveSource(source, directory, aliases, primary);
-      sourceResults.push(resolution);
-      mergeSource(participants, resolution, defaults);
-    }
+    for (const resolution of sourceResults) mergeSource(participants, resolution, defaults);
 
     const explicitSeen = new Set<string>();
     for (const explicit of request.participants ?? []) {

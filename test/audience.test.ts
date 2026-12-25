@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Deferred, Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { MeetingFinder } from "../src/meeting-finder.js";
 import { CalendarAvailability, Directory } from "../src/providers.js";
@@ -343,6 +343,72 @@ describe("MeetingFinder.resolve", () => {
         }).pipe(Effect.provideService(Directory, directory())),
       ),
     ).rejects.toMatchObject({ code: "invalid_input" });
+  });
+
+  it("expands sources together and still merges them in declared order", async () => {
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const lastExpanded = yield* Deferred.make<void>();
+        const overlapping: Directory["Service"] = {
+          ...directory(),
+          expand: (source) =>
+            (source.ref === "spaces/first"
+              ? Deferred.await(lastExpanded)
+              : Deferred.succeed(lastExpanded, undefined)
+            ).pipe(Effect.as({ members: [{ id: "shared@example.test" }], omitted: [] })),
+        };
+        return yield* MeetingFinder.resolve({
+          sources: [
+            { type: "chat_space", ref: "spaces/first", required: true, weight: 2 },
+            { type: "google_group", ref: "last@example.test", required: false, weight: 7 },
+          ],
+        }).pipe(Effect.provideService(Directory, overlapping));
+      }),
+    );
+    expect(result.sources.map(({ source }) => source.ref)).toEqual([
+      "spaces/first",
+      "last@example.test",
+    ]);
+    expect(result.participants).toMatchObject([
+      { required: false, weight: 7, memberships: ["spaces/first", "last@example.test"] },
+    ]);
+  });
+
+  it("reports the first declared failure and stops the other expansions", async () => {
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const secondFailed = yield* Deferred.make<void>();
+        const thirdStarted = yield* Deferred.make<void>();
+        const thirdStopped = yield* Deferred.make<void>();
+        const failing: Directory["Service"] = {
+          ...directory(),
+          expand: ({ ref }) => {
+            if (ref === "spaces/first")
+              return Deferred.await(secondFailed).pipe(
+                Effect.andThen(Deferred.await(thirdStarted)),
+                Effect.andThen(Effect.fail(providerUnavailable("first", "retry"))),
+              );
+            if (ref === "spaces/second")
+              return Deferred.succeed(secondFailed, undefined).pipe(
+                Effect.andThen(Effect.fail(providerUnavailable("second", "retry"))),
+              );
+            return Deferred.succeed(thirdStarted, undefined).pipe(
+              Effect.andThen(Effect.never),
+              Effect.onInterrupt(() => Deferred.succeed(thirdStopped, undefined)),
+            );
+          },
+        };
+        const failure = yield* MeetingFinder.resolve({
+          sources: ["spaces/first", "spaces/second", "spaces/third"].map((ref) => ({
+            type: "chat_space",
+            ref,
+          })),
+        }).pipe(Effect.provideService(Directory, failing), Effect.flip);
+        yield* Deferred.await(thirdStopped);
+        return failure;
+      }),
+    );
+    expect(outcome).toMatchObject({ detail: "first" });
   });
 
   it("rejects a source expansion failure without returning a partial audience", async () => {

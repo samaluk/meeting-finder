@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Ref, Schedule, type Stream } from "effect";
+import { Context, Effect, Layer, Ref, Schedule, Semaphore, type Stream } from "effect";
 import { ChildProcess } from "effect/process";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import { ByteLimitExceeded, readBoundedText } from "../bounded-stream.js";
@@ -55,6 +55,7 @@ export const makeGwsProcessLive = (
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner;
       const config = yield* ProviderConfigTag;
+      const slots = yield* Semaphore.make(config.maxConcurrency);
       const retrySchedule = Schedule.exponential(`${config.retryBaseMs} millis`).pipe(
         Schedule.jittered,
         Schedule.upTo({ times: config.maxRetries }),
@@ -85,6 +86,7 @@ export const makeGwsProcessLive = (
           Effect.mapError((cause) =>
             isFinderError(cause) ? cause : unavailable("Unable to start or read the gws process"),
           ),
+          slots.withPermit,
         );
       return {
         concurrency: config.maxConcurrency,

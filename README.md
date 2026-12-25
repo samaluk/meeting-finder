@@ -52,11 +52,11 @@ The Effect UI browser component updates state through pure transitions and runs 
 The live provider reads these optional environment settings at composition time:
 
 - `MEETING_FINDER_GWS_TIMEOUT_MS`: 100–300000, default 60000.
-- `MEETING_FINDER_PROVIDER_CONCURRENCY`: 1–20, default 2, for provider fan-out operations.
+- `MEETING_FINDER_PROVIDER_CONCURRENCY`: 1–20, default 2, the most `gws` processes one request runs at a time.
 - `MEETING_FINDER_PROVIDER_RETRIES`: 0–5, default 2.
 - `MEETING_FINDER_PROVIDER_RETRY_BASE_MS`: 1–30000, default 100.
 
-Retries use bounded exponential backoff with jitter and apply only to transient provider failures. Free/busy requests are batched and their calendar fan-out is capped at two concurrent batches; the configured concurrency applies to the other provider fan-out operations. Child `gws` processes are scoped and terminated when an operation is interrupted or times out.
+Retries use bounded exponential backoff with jitter and apply only to transient provider failures. Audience sources expand together, and every `gws` process counts toward the configured concurrency. Free/busy requests are batched and never run more than two batches at once. Child `gws` processes are scoped and terminated when an operation is interrupted or times out.
 
 Set `MEETING_FINDER_TRACE=true` to emit compact, redacted span records to stderr. Records contain only a static operation name, trace and span identifiers, duration, and outcome; request data, URLs, arguments, results, and failure details are never emitted. Tracing is disabled by default and does not change the JSON result on stdout.
 
