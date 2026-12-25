@@ -836,6 +836,55 @@ describe("partial attendance through MeetingFinder.search", () => {
     expect(localStarts).toHaveLength(9);
   });
 
+  it.each([
+    {
+      change: "a spring change",
+      timeZone: "America/New_York",
+      date: "2030-03-10",
+      stepMinutes: 45,
+      starts: ["08:30", "09:15", "10:00", "10:45", "11:30"],
+    },
+    {
+      change: "an autumn change",
+      timeZone: "America/New_York",
+      date: "2030-11-03",
+      stepMinutes: 45,
+      starts: ["08:00", "08:45", "09:30", "10:15", "11:00"],
+    },
+    {
+      change: "a half-hour change",
+      timeZone: "Australia/Lord_Howe",
+      date: "2030-10-06",
+      stepMinutes: 60,
+      starts: ["08:30", "09:30", "10:30", "11:30"],
+    },
+  ])(
+    "keeps the grid in elapsed minutes after $change",
+    async ({ timeZone, date, stepMinutes, starts }) => {
+      const result = await runSearch(
+        request({
+          startDate: date,
+          endDate: date,
+          timeZone,
+          stepMinutes,
+          durationMinutes: 30,
+          maxResults: 20,
+          participants: [
+            {
+              id: "local",
+              required: true,
+              timeZone,
+              workingHours: { start: "08:00", end: "12:00", days: [7] },
+            },
+          ],
+        }),
+      );
+      expect(result.candidates.map((c) => c.participants[0]?.localStart.slice(11, 16))).toEqual(
+        starts,
+      );
+    },
+  );
+
   it("normalizes accepted timezone identifiers in local timestamp annotations", async () => {
     const result = await runSearch(
       request({

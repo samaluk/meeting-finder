@@ -66,7 +66,7 @@ The planned limits are inclusive dates over 1–31 days; duration 5–480 real m
 
 Working hours start and end on the same local day. An optional break must have both endpoints and be ordered. A meeting is excluded if it starts in the past or ends outside the inclusive search window.
 
-Each participant is evaluated in their own timezone, including daylight-saving transitions. The search grid advances local dates and times, while candidate duration is measured as elapsed real minutes between Temporal instants. Local boundaries at daylight-saving transitions use Temporal-compatible disambiguation. Each available portion must be inside the participant's working hours, outside their break, and clear of all blocking calendars. Whole-meeting attendance requires the complete meeting to be available.
+Each participant is evaluated in their own timezone, including daylight-saving transitions. The search grid starts at local midnight on the first date in the result timezone and advances by the step in elapsed real minutes. Candidate duration is also measured in elapsed real minutes. After a clock change, starts keep their real spacing, so their local minutes shift when the step does not divide the change. Local boundaries at daylight-saving transitions use Temporal-compatible disambiguation. Each available portion must be inside the participant's working hours, outside their break, and clear of all blocking calendars. Whole-meeting attendance requires the complete meeting to be available.
 
 Buffers apply against calendar blocks. They do not extend meeting duration and do not add extra buffer against working-day boundaries.
 
@@ -208,6 +208,6 @@ P02 is an additional terminal experience, not a prerequisite for agent use of th
 
 Participant defaults are a flat policy object used to fill absent participant fields. Explicit source and participant values take precedence, and ordered overrides remain the final policy adjustment.
 
-The search grid advances local date and time values. Candidate duration is measured in elapsed minutes between Temporal instants, including across daylight-saving transitions. Local boundary construction uses compatible Temporal disambiguation.
+The search grid and candidate duration both advance in elapsed minutes between Temporal instants, including across daylight-saving transitions. The grid does not realign to local time after a clock change ([ADR 0007](docs/adr/0007-blood-search-engine.md)). Local boundary construction uses compatible Temporal disambiguation.
 
 Busy and presentation overlap is half-open: an interval ending when another begins does not overlap it. Candidate validity remains independent of presentation selection. These decisions are part of the current baseline and should change only with an explicit contract update.

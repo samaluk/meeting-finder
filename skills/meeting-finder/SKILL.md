@@ -23,7 +23,7 @@ The CLI emits one JSON document. Use `--demo` for simulated data without Google 
 
 Sources are unioned and deduplicated case-insensitively. Source policy is applied in source order, then explicit participant fields, participant defaults, and ordered overrides. Participant defaults fill absent policy fields and do not overwrite explicit values. The CLI places required sources before optional sources and applies required overrides after optional overrides; JSON source order remains meaningful. An override must match an existing resolved identity. Resolve all pages; do not accept a partial audience as complete.
 
-Required participants must satisfy their attendance rules (whole meeting by default). Optional participants may be absent and affect weighted coverage. Weights range from 1 to 100 and never relax required status. Unknown calendars are never treated as free. Search evaluates local date and time values but measures duration and overlap using Temporal instants; touching busy endpoints do not overlap. If no candidate exists, adjust policy only through an explicit user instruction; never relax requirements automatically.
+Required participants must satisfy their attendance rules (whole meeting by default). Optional participants may be absent and affect weighted coverage. Weights range from 1 to 100 and never relax required status. Unknown calendars are never treated as free. Search starts at local midnight on the first date in the request timezone and steps, measures duration, and compares overlap in elapsed time, so local start minutes can shift after a clock change; touching busy endpoints do not overlap. If no candidate exists, adjust policy only through an explicit user instruction; never relax requirements automatically.
 
 ## Examples
 
