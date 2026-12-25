@@ -2,7 +2,17 @@ import { Effect } from "effect";
 import type { DirectoryResult } from "../../providers.js";
 import type { FinderError } from "../../errors.js";
 import type { GwsProcess } from "../gws-process.js";
-import { asText, command, invalid, object, pages, provider, runJson, text } from "./client.js";
+import {
+  asText,
+  command,
+  invalid,
+  MAX_PAGE_SIZE,
+  object,
+  pages,
+  provider,
+  runJson,
+  text,
+} from "./client.js";
 export const personEmails = (
   p: GwsProcess,
   resources: ReadonlyArray<string>,
@@ -78,7 +88,7 @@ export const listContactGroups = (p: GwsProcess) =>
     p,
     (token) =>
       command(["people", "contactGroups", "list"], {
-        pageSize: 100,
+        pageSize: MAX_PAGE_SIZE,
         ...(token ? { pageToken: token } : {}),
       }),
     (v) => {

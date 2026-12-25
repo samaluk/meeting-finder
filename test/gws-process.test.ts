@@ -143,6 +143,40 @@ describe("live gws process boundary", () => {
     expect(await readFile(count, "utf8")).toBe("3");
   });
 
+  it("keeps every caller within the configured process limit", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "meeting-finder-gws-limit-"));
+    const log = join(directory, "log");
+    const file = await executable(`echo start >> '${log}'; sleep 0.1; echo end >> '${log}'`);
+    await Effect.runPromise(
+      Effect.service(GwsProcessTag).pipe(
+        Effect.flatMap((service) =>
+          Effect.all(
+            Array.from({ length: 5 }, () => service.run([])),
+            { concurrency: "unbounded" },
+          ),
+        ),
+        Effect.provide(
+          makeGwsProcessLive(
+            file,
+            ProviderConfigTest({
+              processTimeoutMs: 5_000,
+              maxConcurrency: 2,
+              maxRetries: 0,
+              retryBaseMs: 1,
+            }),
+          ).pipe(Layer.provide(BunServices.layer)),
+        ),
+      ),
+    );
+    let running = 0;
+    const active = (await readFile(log, "utf8"))
+      .trim()
+      .split("\n")
+      .map((event) => (running += event === "start" ? 1 : -1));
+    expect(active).toHaveLength(10);
+    expect(Math.max(...active)).toBe(2);
+  });
+
   it("does not retry a permission failure", async () => {
     const directory = await mkdtemp(join(tmpdir(), "meeting-finder-gws-no-retry-"));
     const count = join(directory, "count");

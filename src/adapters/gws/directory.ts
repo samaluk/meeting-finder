@@ -3,7 +3,17 @@ import type { ExternalSource } from "../../domain/directory.js";
 import type { FinderError } from "../../errors.js";
 import type { Directory, DirectoryResult } from "../../providers.js";
 import type { GwsProcess } from "../gws-process.js";
-import { command, error, invalid, object, pages, provider, runJson, text } from "./client.js";
+import {
+  command,
+  error,
+  invalid,
+  MAX_PAGE_SIZE,
+  object,
+  pages,
+  provider,
+  runJson,
+  text,
+} from "./client.js";
 import { contactGroupMembers, listContactGroups, personEmails } from "./people.js";
 const groupMembers = (p: GwsProcess, group: string) =>
   runJson(
@@ -49,7 +59,7 @@ export const makeGwsDirectory = (p: GwsProcess): Directory["Service"] => ({
           p,
           (token) =>
             command(["chat", "spaces", "list"], {
-              pageSize: 100,
+              pageSize: MAX_PAGE_SIZE,
               ...(token ? { pageToken: token } : {}),
             }),
           (v) => {
@@ -91,7 +101,7 @@ export const makeGwsDirectory = (p: GwsProcess): Directory["Service"] => ({
           (token) =>
             command(["chat", "spaces", "members", "list"], {
               parent: space,
-              pageSize: 100,
+              pageSize: MAX_PAGE_SIZE,
               ...(token ? { pageToken: token } : {}),
             }),
           (v) => {
