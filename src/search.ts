@@ -6,7 +6,7 @@ import { CalendarAvailability } from "./providers.js";
 import { readCalendarSnapshot } from "./search/calendars.js";
 import { runEngine, type EngineChoice } from "./search/engine.js";
 import { meetingCandidate } from "./search/explanations.js";
-import { engineParticipant, engineTerms } from "./search/schedule.js";
+import { engineTerms, prepareParticipant } from "./search/schedule.js";
 import { searchWindow } from "./search/window.js";
 export type {
   ParticipantObservation,
@@ -35,8 +35,9 @@ export const searchAudience = (
     const calendars = yield* readCalendarSnapshot(availability, calendarIds, queryStart, queryEnd);
     const now = Temporal.Instant.fromEpochMilliseconds(yield* Clock.currentTimeMillis);
     const terms = engineTerms(audience.request, window, now, calendarIds, calendars);
-    const participants = yield* inTurns(audience.participants, (participant) =>
-      engineParticipant(participant, window, calendarIds, calendars),
+    const participants = yield* inTurns(
+      audience.participants,
+      prepareParticipant(window, calendarIds, calendars),
     );
     const found = yield* runEngine({ ...terms, participants });
     const present = (choice: EngineChoice) =>
