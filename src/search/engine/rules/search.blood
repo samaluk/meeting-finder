@@ -50,25 +50,6 @@ priv fn Slot.rank(a: Slot, b: Slot) -> Ordering {
     b.weight.cmp(a.weight).then(b.count.cmp(a.count)).then(a.meeting.start.cmp(b.meeting.start))
 }
 
-priv fn rule_start_range(rule: Rule, duration: i64, free: Interval) -> Option<Interval> {
-    let len = free.length()
-    match rule {
-        .Full => if len >= duration { .Some(Interval { start: free.start, end: free.end - duration }) } else { .None },
-        .Start { minutes } => {
-            let req = minutes * MINUTE
-            if req <= duration && len >= req { .Some(Interval { start: free.start, end: free.end - req }) } else { .None }
-        },
-        .End { minutes } => {
-            let req = minutes * MINUTE
-            if req <= duration && len >= req { .Some(Interval { start: free.start + req - duration, end: free.end - duration }) } else { .None }
-        },
-        .Percentage { percent } => {
-            let req = std.num.max(1, (duration * percent + 99) / 100)
-            if req <= duration && len >= req { .Some(Interval { start: free.start + req - duration, end: free.end - req }) } else { .None }
-        },
-    }
-}
-
 priv fn apply_range(
     lo: u64,
     hi: u64,

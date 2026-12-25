@@ -51,7 +51,7 @@ const formatZonedIso = (
     }
     const localNs = instantNs + BigInt(offsetNs);
     if (localNs >= 0n && localNs < MAX_FAST_EPOCH_NANOS) {
-      return `${formatPlainIso(localNs)}${offset}[${timeZone}]`;
+      return `${formatPlainIso(localNs)}${offset}[${timeline.timeZoneId}]`;
     }
   }
   return Temporal.Instant.fromEpochNanoseconds(instantNs).toZonedDateTimeISO(timeZone).toString();
