@@ -50,17 +50,44 @@ priv fn Slot.rank(a: Slot, b: Slot) -> Ordering {
     b.weight.cmp(a.weight).then(b.count.cmp(a.count)).then(a.meeting.start.cmp(b.meeting.start))
 }
 
-priv fn weigh(s: Search, blocked: Vec<Vec<Interval>>, meeting: Interval, mut portions: Vec<Interval>) -> Slot {
-    let slot = Slot { meeting, weight: 0, count: 0, conflicts: 0 }
-    for i in 0..s.participants.len() {
-        if observe(s.participants[i], blocked[i], meeting, mut portions).attendance.is_some() {
-            slot.weight += s.participants[i].weight
-            slot.count += 1
-        } else if s.participants[i].required {
-            slot.conflicts += 1
-        }
+priv fn rule_start_range(rule: Rule, duration: i64, free: Interval) -> Option<Interval> {
+    let len = free.length()
+    match rule {
+        .Full => if len >= duration { .Some(Interval { start: free.start, end: free.end - duration }) } else { .None },
+        .Start { minutes } => {
+            let req = minutes * MINUTE
+            if req <= duration && len >= req { .Some(Interval { start: free.start, end: free.end - req }) } else { .None }
+        },
+        .End { minutes } => {
+            let req = minutes * MINUTE
+            if req <= duration && len >= req { .Some(Interval { start: free.start + req - duration, end: free.end - duration }) } else { .None }
+        },
+        .Percentage { percent } => {
+            let req = std.num.max(1, (duration * percent + 99) / 100)
+            if req <= duration && len >= req { .Some(Interval { start: free.start + req - duration, end: free.end - req }) } else { .None }
+        },
     }
-    slot
+}
+
+priv fn apply_range(
+    lo: u64,
+    hi: u64,
+    first_k: u64,
+    p: Participant,
+    mut diff_weight: Vec<i64>,
+    mut diff_count: Vec<i64>,
+    mut diff_conflicts: Vec<i64>,
+) {
+    let a = lo - first_k
+    let b = hi - first_k + 1
+    diff_weight[a] += p.weight
+    diff_weight[b] -= p.weight
+    diff_count[a] += 1
+    diff_count[b] -= 1
+    if p.required {
+        diff_conflicts[a] -= 1
+        diff_conflicts[b] += 1
+    }
 }
 
 priv fn explain(s: Search, blocked: Vec<Vec<Interval>>, slot: Slot) -> Choice {
@@ -93,22 +120,80 @@ priv fn without_overlaps(ranked: Vec<Slot>, limit: u64) -> Vec<Slot> {
     chosen
 }
 
-/// Weighs every meeting on the grid, then explains only the ones it returns.
+/// Sweeps every participant's free intervals onto the grid, then explains only the choices returned.
 pub fn search(s: Search) -> Findings requires s.step > 0 && s.duration > 0 {
+    if s.duration > s.window {
+        return Findings { evaluated_count: 0, valid_count: 0, candidates: [], blocked: [] }
+    }
+    let max_start = s.window - s.duration
+    let num_slots = (max_start / s.step).to_u64() + 1
+    let first_k: u64 = if s.now <= 0 { 0 }
+        else if s.now > max_start { num_slots }
+        else { ((s.now - 1) / s.step + 1).to_u64() }
+    if first_k >= num_slots {
+        return Findings { evaluated_count: num_slots, valid_count: 0, candidates: [], blocked: [] }
+    }
+    let active = num_slots - first_k
+    let first_start = first_k.to_i64() * s.step
+    let last_start = (num_slots - 1).to_i64() * s.step
     let blocked = [blocked_time(p, s.calendars, s.buffer) for p in s.participants]
-    let portions: Vec<Interval> = []
+    let diff_weight: Vec<i64> = [0 for _ in 0..(active + 1)]
+    let diff_count: Vec<i64> = [0 for _ in 0..(active + 1)]
+    let diff_conflicts: Vec<i64> = [0 for _ in 0..(active + 1)]
+    let total_required: i64 = 0
+    for i in 0..s.participants.len() {
+        let p = s.participants[i]
+        if p.required { total_required += 1 }
+        if p.unknown { continue }
+        let free = free_time(p, blocked[i])
+        let has_cur = false
+        let cur_lo: u64 = 0
+        let cur_hi: u64 = 0
+        for f in free {
+            let .Some(range) = rule_start_range(p.rule, s.duration, f) else { continue }
+            if range.end < first_start || range.start > last_start { continue }
+            let clamped_lo = std.num.max(range.start, first_start)
+            let clamped_hi = std.num.min(range.end, last_start)
+            if clamped_lo > clamped_hi { continue }
+            let k_lo: u64 = if clamped_lo == 0 { 0 } else { ((clamped_lo - 1) / s.step + 1).to_u64() }
+            let k_hi = (clamped_hi / s.step).to_u64()
+            if k_lo > k_hi { continue }
+            if has_cur {
+                if k_lo <= cur_hi + 1 {
+                    cur_hi = std.num.max(cur_hi, k_hi)
+                } else {
+                    apply_range(cur_lo, cur_hi, first_k, p, mut diff_weight, mut diff_count, mut diff_conflicts)
+                    cur_lo = k_lo
+                    cur_hi = k_hi
+                }
+            } else {
+                has_cur = true
+                cur_lo = k_lo
+                cur_hi = k_hi
+            }
+        }
+        if has_cur {
+            apply_range(cur_lo, cur_hi, first_k, p, mut diff_weight, mut diff_count, mut diff_conflicts)
+        }
+    }
     let valid: Vec<Slot> = []
     let refused: Vec<Slot> = []
-    let evaluated_count: u64 = 0
-    let start: i64 = 0
-    while start + s.duration <= s.window {
-        evaluated_count += 1
-        if start >= s.now {
-            let slot = weigh(s, blocked, Interval { start, end: start + s.duration }, mut portions)
-            if slot.conflicts == 0 && slot.count >= s.min_attendance { valid.push(slot) }
-            else if valid.is_empty() && slot.count > 0 { refused.push(slot) }
+    let weight: i64 = 0
+    let count: i64 = 0
+    let conflicts: i64 = total_required
+    for idx in 0..active {
+        weight += diff_weight[idx]
+        count += diff_count[idx]
+        conflicts += diff_conflicts[idx]
+        let start = (first_k + idx).to_i64() * s.step
+        let slot = Slot {
+            meeting: Interval { start, end: start + s.duration },
+            weight,
+            count: count.to_u64(),
+            conflicts: conflicts.to_u64(),
         }
-        start += s.step
+        if slot.conflicts == 0 && slot.count >= s.min_attendance { valid.push(slot) }
+        else if valid.is_empty() && slot.count > 0 { refused.push(slot) }
     }
     valid.sort_by { a, b => a.rank(b) }
     if valid.is_empty() {
@@ -116,7 +201,7 @@ pub fn search(s: Search) -> Findings requires s.step > 0 && s.duration > 0 {
         refused.truncate(std.num.min(BLOCKED_ALTERNATIVES, s.max_results))
     } else { refused.clear() }
     Findings {
-        evaluated_count,
+        evaluated_count: num_slots,
         valid_count: valid.len(),
         candidates: [explain(s, blocked, slot) for slot in without_overlaps(valid, s.max_results)],
         blocked: [explain(s, blocked, slot) for slot in refused],
