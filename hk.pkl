@@ -31,7 +31,6 @@ local fullChecks = new Mapping {
   }
   ["tests"] {
     check = "./node_modules/.bin/vp run test:all"
-    exclusive = true
   }
   ["jactionlint"] {
     check = "jactionlint"

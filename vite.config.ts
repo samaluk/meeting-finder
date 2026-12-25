@@ -55,6 +55,7 @@ export default defineConfig({
     root: ".",
     environment: "node",
     globals: true,
+    isolate: false,
     include: ["test/**/*.test.ts"],
   },
 });
