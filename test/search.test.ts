@@ -737,4 +737,86 @@ describe("partial attendance through MeetingFinder.search", () => {
       longestAvailablePercentage: 50,
     });
   });
+
+  it("formats exact local offsets across a multi-day DST transition with competing preferences", async () => {
+    const result = await runSearch(
+      {
+        startDate: "2030-03-09",
+        endDate: "2030-03-11",
+        timeZone: "America/New_York",
+        durationMinutes: 60,
+        stepMinutes: 60,
+        maxResults: 6,
+        participants: [
+          {
+            id: "host",
+            required: true,
+            weight: 1,
+            timeZone: "America/New_York",
+            workingHours: { start: "09:00", end: "11:00", days: [6, 7, 1] },
+          },
+          {
+            id: "east-partial",
+            required: false,
+            weight: 4,
+            timeZone: "America/New_York",
+            attendanceRule: { type: "start", minutes: 30 },
+            workingHours: { start: "09:00", end: "11:00", days: [6, 7, 1] },
+          },
+          {
+            id: "london",
+            required: false,
+            weight: 3,
+            timeZone: "Europe/London",
+            workingHours: { start: "14:00", end: "16:00", days: [6, 7, 1] },
+          },
+        ],
+      },
+      {
+        "east-partial": [
+          { start: "2030-03-09T14:30:00Z", end: "2030-03-09T15:00:00Z" },
+          { start: "2030-03-11T13:00:00Z", end: "2030-03-11T14:00:00Z" },
+        ],
+      },
+    );
+    const saturday = result.candidates.find((c) => c.start === "2030-03-09T14:00:00Z");
+    const monday = result.candidates.find((c) => c.start === "2030-03-11T14:00:00Z");
+    expect(saturday?.participants[0]).toMatchObject({
+      localStart: "2030-03-09T09:00:00-05:00[America/New_York]",
+      localEnd: "2030-03-09T10:00:00-05:00[America/New_York]",
+    });
+    expect(saturday?.participants[1]).toMatchObject({
+      state: "busy",
+      ruleSatisfied: true,
+      attendanceInterval: { start: "2030-03-09T14:00:00Z", end: "2030-03-09T14:30:00Z" },
+    });
+    expect(monday?.participants[0]).toMatchObject({
+      localStart: "2030-03-11T10:00:00-04:00[America/New_York]",
+      localEnd: "2030-03-11T11:00:00-04:00[America/New_York]",
+    });
+    expect(monday?.participants[2]).toMatchObject({
+      localStart: "2030-03-11T14:00:00+00:00[Europe/London]",
+      localEnd: "2030-03-11T15:00:00+00:00[Europe/London]",
+    });
+  });
+
+  it("parses offset and fractional busy instants into exact UTC intervals", async () => {
+    const result = await runSearch(partialRequest({ type: "start", minutes: 20 }), {
+      flexible: [
+        {
+          start: "2030-01-07T14:50:00.500000000+05:30",
+          end: "2030-01-07T06:45:00.000000001-03:00",
+        },
+        {
+          start: "2030-01-07T09:50:00+0000",
+          end: "2030-01-07T10:00:00Z",
+        },
+      ],
+    });
+    expect(result.validCount).toBe(1);
+    expect(result.candidates[0]?.participants[1]?.availableIntervals).toEqual([
+      { start: "2030-01-07T09:00:00Z", end: "2030-01-07T09:20:00.5Z" },
+      { start: "2030-01-07T09:45:00.000000001Z", end: "2030-01-07T09:50:00Z" },
+    ]);
+  });
 });

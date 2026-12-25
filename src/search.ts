@@ -4,9 +4,9 @@ import type { ResolvedSearchAudience, SearchResult } from "./domain/search.js";
 import type { FinderError } from "./errors.js";
 import { CalendarAvailability } from "./providers.js";
 import { readCalendarSnapshot } from "./search/calendars.js";
-import { runEngine, type EngineChoice } from "./search/engine.js";
-import { meetingCandidate } from "./search/explanations.js";
-import { engineTerms, prepareParticipant } from "./search/schedule.js";
+import { runEngine } from "./search/engine.js";
+import { createCandidatePresenter } from "./search/explanations.js";
+import { engineTerms, prepareSearchSchedule } from "./search/schedule.js";
 import { searchWindow } from "./search/window.js";
 export type {
   ParticipantObservation,
@@ -35,13 +35,10 @@ export const searchAudience = (
     const calendars = yield* readCalendarSnapshot(availability, calendarIds, queryStart, queryEnd);
     const now = Temporal.Instant.fromEpochMilliseconds(yield* Clock.currentTimeMillis);
     const terms = engineTerms(audience.request, window, now, calendarIds, calendars);
-    const participants = yield* inTurns(
-      audience.participants,
-      prepareParticipant(window, calendarIds, calendars),
-    );
+    const schedule = prepareSearchSchedule(window, calendarIds, calendars);
+    const participants = yield* inTurns(audience.participants, schedule.toEngineParticipant);
     const found = yield* runEngine({ ...terms, participants });
-    const present = (choice: EngineChoice) =>
-      meetingCandidate(audience, windowStart.toInstant(), choice);
+    const present = createCandidatePresenter(audience, windowStart.toInstant(), schedule.timelines);
     return {
       timeZone,
       audience,
