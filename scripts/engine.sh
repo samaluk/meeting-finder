@@ -27,14 +27,30 @@ build() {
 
 case "${1:-}" in build | check | test) ;; *) usage ;; esac
 
-engine_mise install --quiet
-BLOOD="$(engine_mise where github:anomalyco/blood)/blood"
-WASI="$(engine_mise where github:WebAssembly/wasi-sdk)"
+STAMP_FILE="$CACHE/toolchain.stamp"
+LOCK_HASH="$(cksum "$ENGINE/toolchain/mise.toml" "$ENGINE/toolchain/mise.lock" | tr '\n' ' ')"
+BLOOD=""
+WASI=""
+if [ -f "$STAMP_FILE" ]; then
+  # shellcheck source=/dev/null
+  . "$STAMP_FILE"
+fi
+if [ "${CACHED_LOCK_HASH:-}" != "$LOCK_HASH" ] || [ ! -x "${BLOOD:-}" ] || [ ! -x "${WASI:-}/bin/clang" ]; then
+  engine_mise install --quiet
+  BLOOD="$(engine_mise where github:anomalyco/blood)/blood"
+  WASI="$(engine_mise where github:WebAssembly/wasi-sdk)"
+  mkdir -p "$CACHE"
+  printf 'CACHED_LOCK_HASH=%q\nBLOOD=%q\nWASI=%q\n' "$LOCK_HASH" "$BLOOD" "$WASI" >"$STAMP_FILE.$$"
+  mv "$STAMP_FILE.$$" "$STAMP_FILE"
+fi
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
 cd "$ENGINE/rules"
-"$BLOOD" pkg fetch
+if [ ! -d ".blood/pkgs" ] || [ "package.lock" -nt ".blood/pkgs" ]; then
+  "$BLOOD" pkg fetch
+  touch ".blood/pkgs"
+fi
 case "$1" in
   build)
     build
