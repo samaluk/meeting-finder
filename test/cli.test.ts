@@ -1,29 +1,71 @@
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Sink, Stdio, Stream } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { runCli } from "../src/cli.js";
+import { formatError, writeResult } from "../src/cli-output.js";
 
-const run = (
+const runProcess = async (
   args: ReadonlyArray<string>,
   stdin?: string,
   environment?: Readonly<Record<string, string>>,
 ) => {
-  const processResult = Bun.spawnSync([process.execPath, "src/main.ts", ...args], {
+  const child = Bun.spawn([process.execPath, "src/main.ts", ...args], {
     cwd: process.cwd(),
     env: { ...process.env, ...environment },
-    stdin: stdin === undefined ? undefined : new TextEncoder().encode(stdin),
+    stdin: stdin === undefined ? "ignore" : new TextEncoder().encode(stdin),
     stdout: "pipe",
     stderr: "pipe",
   });
-  return {
-    code: processResult.exitCode,
-    stdout: new TextDecoder().decode(processResult.stdout),
-    stderr: new TextDecoder().decode(processResult.stderr),
-  };
+  const [code, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  return { code, stdout, stderr };
+};
+
+const run = async (args: ReadonlyArray<string>, stdin?: string) => {
+  const stdoutChunks: string[] = [];
+  const stderrChunks: string[] = [];
+  const append = (chunks: string[]) =>
+    Sink.forEach((chunk: string | Uint8Array) =>
+      Effect.sync(() => {
+        chunks.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
+      }),
+    );
+  const stdioLayer = Stdio.layerTest({
+    args: Effect.succeed(args),
+    stdin: stdin === undefined ? Stream.empty : Stream.succeed(new TextEncoder().encode(stdin)),
+    stdout: () => append(stdoutChunks),
+    stderr: () => append(stderrChunks),
+  });
+  let code = 0;
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const stdio = yield* Stdio.Stdio;
+      const result = yield* runCli(args);
+      yield* writeResult(result, stdio);
+    }).pipe(
+      Effect.scoped,
+      Effect.catch((cause) =>
+        Effect.gen(function* () {
+          const stdio = yield* Stdio.Stdio;
+          yield* writeResult({ value: formatError(cause), exitCode: 1 }, stdio);
+          code = 1;
+        }),
+      ),
+      Effect.provide(stdioLayer),
+      Effect.provide(BunServices.layer),
+    ),
+  );
+  return { code, stdout: stdoutChunks.join(""), stderr: stderrChunks.join("") };
 };
 
 describe("meeting-finder CLI", () => {
-  it("announces the actual ephemeral server address only after it is ready", async () => {
+  it.concurrent("announces the actual ephemeral server address only after it is ready", async () => {
     const child = Bun.spawn([process.execPath, "src/main.ts", "serve", "--demo", "--port", "0"], {
       stdout: "pipe",
       stderr: "pipe",
@@ -53,19 +95,19 @@ describe("meeting-finder CLI", () => {
     }
   });
 
-  it("does not report readiness when binding fails", () => {
+  it.concurrent("does not report readiness when binding fails", async () => {
     const occupied = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
     try {
-      const result = run(["serve", "--demo", "--port", String(occupied.port)]);
+      const result = await runProcess(["serve", "--demo", "--port", String(occupied.port)]);
       expect(result.code).toBe(1);
       expect(result.stderr).not.toContain("listening");
     } finally {
-      occupied.stop(true);
+      await occupied.stop(true);
     }
   });
 
-  it.each(["not-a-number", "65536", "1.5"])("rejects invalid server port %s", (port) => {
-    const result = run(["serve", "--demo", "--port", port]);
+  it.each(["not-a-number", "65536", "1.5"])("rejects invalid server port %s", async (port) => {
+    const result = await run(["serve", "--demo", "--port", port]);
     expect(result.code).toBe(1);
     expect(JSON.parse(result.stdout)).toMatchObject({
       code: "invalid_input",
@@ -78,7 +120,7 @@ describe("meeting-finder CLI", () => {
     const path = join(tmpdir(), `meeting-finder-invalid-config-${process.pid}.json`);
     await writeFile(path, JSON.stringify({ participants: [{ id: 42 }] }), "utf8");
     try {
-      const result = run(["serve", "--demo", "--port", "0", "--config", path]);
+      const result = await run(["serve", "--demo", "--port", "0", "--config", path]);
       expect(result.code).toBe(1);
       expect(JSON.parse(result.stdout)).toMatchObject({
         code: "invalid_input",
@@ -91,39 +133,39 @@ describe("meeting-finder CLI", () => {
     }
   });
 
-  it("rejects proxy origins with an insecure scheme or non-origin URL parts", () => {
+  it("rejects proxy origins with an insecure scheme or non-origin URL parts", async () => {
     for (const origin of [
       "http://finder.example.ts.net",
       "https://finder.example.ts.net/path",
       "https://user:password@finder.example.ts.net",
       "not-a-url",
     ]) {
-      const result = run(["serve", "--demo", "--proxy-origin", origin]);
+      const result = await run(["serve", "--demo", "--proxy-origin", origin]);
       expect(result.code).toBe(1);
       expect(JSON.parse(result.stdout).detail).toBe("Invalid proxy origin");
     }
   });
-  it("prints human-readable help", () => {
-    const result = run(["--help"]);
+  it("prints human-readable help", async () => {
+    const result = await run(["--help"]);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("meeting-finder");
     expect(result.stdout).toContain("resolve");
   });
 
-  it("prints the shared schema", () => {
-    const result = run(["schema"]);
+  it("prints the shared schema", async () => {
+    const result = await run(["schema"]);
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout).properties).toBeDefined();
   });
 
-  it("lists simulated directory sources", () => {
-    const result = run(["sources", "spaces", "--demo"]);
+  it("lists simulated directory sources", async () => {
+    const result = await run(["sources", "spaces", "--demo"]);
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout).sources.length).toBeGreaterThan(0);
   });
 
-  it("applies required overrides after optional overrides", () => {
-    const result = run([
+  it("applies required overrides after optional overrides", async () => {
+    const result = await run([
       "resolve",
       "--demo",
       "--required",
@@ -138,20 +180,20 @@ describe("meeting-finder CLI", () => {
     expect(participant.required).toBe(true);
   });
 
-  it("builds a demo request and resolves it without provider credentials", () => {
-    const init = run(["init", "--demo"]);
+  it("builds a demo request and resolves it without provider credentials", async () => {
+    const init = await run(["init", "--demo"]);
     expect(init.code).toBe(0);
     expect(JSON.parse(init.stdout).sources).toHaveLength(2);
 
-    const resolved = run(["resolve", "--demo"]);
+    const resolved = await run(["resolve", "--demo"]);
     expect(resolved.code).toBe(0);
     const body = JSON.parse(resolved.stdout);
     expect(body.mode).toBe("demo");
     expect(body.total).toBe(21);
   });
 
-  it("preserves equals-style override weights and rejects malformed values", () => {
-    const valid = run(["resolve", "--demo", "--required=p1@example.test=42"]);
+  it("preserves equals-style override weights and rejects malformed values", async () => {
+    const valid = await run(["resolve", "--demo", "--required=p1@example.test=42"]);
     expect(valid.code).toBe(0);
     expect(
       JSON.parse(valid.stdout).participants.find(
@@ -159,17 +201,18 @@ describe("meeting-finder CLI", () => {
       ).weight,
     ).toBe(42);
     for (const option of ["--required=p1@example.test=42=9", "--buffer="]) {
-      const invalid = run(["resolve", "--demo", option]);
+      const invalid = await run(["resolve", "--demo", option]);
       expect(invalid.code).toBe(1);
       expect(JSON.parse(invalid.stdout).code).toBe("invalid_input");
     }
   });
 
-  it("accepts a request on stdin and returns a search result", () => {
-    const result = run(
+  it.concurrent("accepts a request on stdin and returns a search result", async () => {
+    const init = await run(["init", "--demo"]);
+    const result = await runProcess(
       ["search", "--demo", "-"],
       JSON.stringify({
-        ...JSON.parse(run(["init", "--demo"]).stdout),
+        ...JSON.parse(init.stdout),
         maxResults: 1,
       }),
     );
@@ -177,8 +220,8 @@ describe("meeting-finder CLI", () => {
     expect(JSON.parse(result.stdout).mode).toBe("demo");
   });
 
-  it("returns a structured error and exit code one for invalid input", () => {
-    const result = run(["resolve", "-"], "{bad json");
+  it.concurrent("returns a structured error and exit code one for invalid input", async () => {
+    const result = await runProcess(["resolve", "-"], "{bad json");
     expect(result.code).toBe(1);
     expect(JSON.parse(result.stdout)).toMatchObject({
       code: expect.any(String),
@@ -187,8 +230,10 @@ describe("meeting-finder CLI", () => {
     });
   });
 
-  it("keeps trace diagnostics on stderr and redacts request data", () => {
-    const result = run(["resolve", "--demo"], undefined, { MEETING_FINDER_TRACE: "true" });
+  it.concurrent("keeps trace diagnostics on stderr and redacts request data", async () => {
+    const result = await runProcess(["resolve", "--demo"], undefined, {
+      MEETING_FINDER_TRACE: "true",
+    });
     expect(result.code).toBe(0);
     expect(result.stdout.trim().split(/\r?\n/u)).toHaveLength(1);
     expect(JSON.parse(result.stdout).mode).toBe("demo");
@@ -206,8 +251,8 @@ describe("meeting-finder CLI", () => {
     expect(result.stderr).not.toContain("spaces/example");
   });
 
-  it("reports invalid tracing configuration as a structured input error", () => {
-    const result = run(["--help"], undefined, { MEETING_FINDER_TRACE: "sometimes" });
+  it.concurrent("reports invalid tracing configuration as a structured input error", async () => {
+    const result = await runProcess(["--help"], undefined, { MEETING_FINDER_TRACE: "sometimes" });
     expect(result.code).toBe(1);
     expect(result.stderr).toBe("");
     expect(JSON.parse(result.stdout)).toMatchObject({
@@ -217,8 +262,8 @@ describe("meeting-finder CLI", () => {
     });
   });
 
-  it("preserves nested field paths for invalid attendance rules", () => {
-    const result = run(
+  it("preserves nested field paths for invalid attendance rules", async () => {
+    const result = await run(
       ["search", "--demo", "-"],
       JSON.stringify({
         startDate: "2030-01-07",
@@ -242,11 +287,11 @@ describe("meeting-finder CLI", () => {
   });
 
   it("rejects unknown options and oversized UTF-8 input", async () => {
-    const unknown = run(["resolve", "--demo", "--wat"]);
+    const unknown = await run(["resolve", "--demo", "--wat"]);
     expect(unknown.code).toBe(1);
     expect(JSON.parse(unknown.stdout).code).toBe("invalid_input");
 
-    const oversized = run(["resolve", "-"], "🙂".repeat(40_000));
+    const oversized = await run(["resolve", "-"], "🙂".repeat(40_000));
     expect(oversized.code).toBe(1);
     expect(JSON.parse(oversized.stdout).detail).toContain("128 KiB");
 
@@ -256,7 +301,7 @@ describe("meeting-finder CLI", () => {
         path,
         JSON.stringify({ participants: [{ id: "a@example.test", name: "🙂".repeat(40_000) }] }),
       );
-      const oversizedFile = run(["resolve", path]);
+      const oversizedFile = await run(["resolve", path]);
       expect(oversizedFile.code).toBe(1);
       expect(JSON.parse(oversizedFile.stdout).detail).toContain("128 KiB");
     } finally {
@@ -265,7 +310,7 @@ describe("meeting-finder CLI", () => {
   });
 });
 
-it("preserves attendance rules in CLI JSON and rejects invalid rules with exit 1", () => {
+it("preserves attendance rules in CLI JSON and rejects invalid rules with exit 1", async () => {
   const input = {
     startDate: "2030-01-07",
     endDate: "2030-01-07",
@@ -279,14 +324,14 @@ it("preserves attendance rules in CLI JSON and rejects invalid rules with exit 1
       },
     ],
   };
-  const result = run(["search", "--demo", "-"], JSON.stringify(input));
+  const result = await run(["search", "--demo", "-"], JSON.stringify(input));
   expect(result.code).toBe(0);
   const body = JSON.parse(result.stdout);
   expect(body.audience.participants[0].attendanceRule).toEqual({ type: "percentage", percent: 50 });
   expect(body.candidates[0].participants[0].ruleSatisfied).toBe(true);
   expect(body.candidates[0].participants[0].availableIntervals.length).toBeGreaterThan(0);
   input.participants[0]!.attendanceRule.percent = 0;
-  const invalid = run(["search", "--demo", "-"], JSON.stringify(input));
+  const invalid = await run(["search", "--demo", "-"], JSON.stringify(input));
   expect(invalid.code).toBe(1);
   expect(JSON.parse(invalid.stdout).code).toBe("invalid_input");
 });
