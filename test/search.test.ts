@@ -819,4 +819,41 @@ describe("partial attendance through MeetingFinder.search", () => {
       { start: "2030-01-07T09:45:00.000000001Z", end: "2030-01-07T09:50:00Z" },
     ]);
   });
+
+  it("keeps working hours aligned after a skipped midnight DST transition", async () => {
+    const result = await runSearch(
+      request({
+        startDate: "2030-09-08",
+        endDate: "2030-09-09",
+        timeZone: "America/Santiago",
+        maxResults: 20,
+        participants: [participant("santiago", true, 1)],
+      }),
+    );
+    const localStarts = result.candidates.map((c) => c.participants[0]?.localStart);
+    expect(localStarts[0]).toBe("2030-09-09T09:00:00-03:00[America/Santiago]");
+    expect(localStarts[localStarts.length - 1]).toBe("2030-09-09T17:00:00-03:00[America/Santiago]");
+    expect(localStarts).toHaveLength(9);
+  });
+
+  it("normalizes accepted timezone identifiers in local timestamp annotations", async () => {
+    const result = await runSearch(
+      request({
+        startDate: "2030-01-07",
+        endDate: "2030-01-07",
+        timeZone: "UTC",
+        maxResults: 1,
+        participants: [
+          {
+            ...participant("zulu", true, 1),
+            timeZone: "2020-01-01T00:00Z",
+          },
+        ],
+      }),
+    );
+    expect(result.candidates[0]?.participants[0]).toMatchObject({
+      localStart: "2030-01-07T09:00:00+00:00[UTC]",
+      localEnd: "2030-01-07T10:00:00+00:00[UTC]",
+    });
+  });
 });

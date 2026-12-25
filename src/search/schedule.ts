@@ -28,6 +28,7 @@ interface LocalDayAnchor {
 
 export interface TimeZoneTimeline {
   readonly timeZone: string;
+  readonly timeZoneId: string;
   readonly startNs: bigint;
   readonly endNs: bigint;
   readonly initialOffsetNs: number;
@@ -93,6 +94,12 @@ const buildTimeZoneTimeline = (
     }
   }
 
+  const firstDaySkippedMidnight =
+    startZdt.hour !== 0 ||
+    startZdt.minute !== 0 ||
+    startZdt.second !== 0 ||
+    startZdt.nanosecond !== 0;
+
   const days: LocalDayAnchor[] = [];
   let dayStartNs = startNs;
   let dayOfWeek = firstDay.dayOfWeek;
@@ -102,7 +109,7 @@ const buildTimeZoneTimeline = (
         t.atNs >= dayStartNs - TRANSITION_MARGIN_NANOS &&
         t.atNs <= dayStartNs + DAY_NANOS + TRANSITION_MARGIN_NANOS,
     );
-    if (!nearTransition) {
+    if (!nearTransition && !(index === 0 && firstDaySkippedMidnight)) {
       days.push({
         startOffset: Number(dayStartNs - originNs),
         dayOfWeek,
@@ -112,7 +119,8 @@ const buildTimeZoneTimeline = (
       dayOfWeek = (dayOfWeek % 7) + 1;
     } else {
       const day = firstDay.add({ days: index });
-      const actualStartNs = day.toZonedDateTime({ timeZone }).epochNanoseconds;
+      const actualStartNs =
+        index === 0 ? startNs : day.toZonedDateTime({ timeZone }).epochNanoseconds;
       days.push({
         startOffset: Number(actualStartNs - originNs),
         dayOfWeek: day.dayOfWeek,
@@ -125,6 +133,7 @@ const buildTimeZoneTimeline = (
 
   return {
     timeZone,
+    timeZoneId: startZdt.timeZoneId,
     startNs,
     endNs,
     initialOffsetNs: startZdt.offsetNanoseconds,

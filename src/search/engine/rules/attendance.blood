@@ -157,13 +157,39 @@ priv fn push_free(mut portions: Vec<Interval>, blocks: Vec<Interval>, open: Inte
     if from < open.end { portions.push(Interval { start: from, end: open.end }) }
 }
 
+/// Returns the closed range of meeting start times for which `free` satisfies `rule`.
+pub fn rule_start_range(rule: Rule, duration: i64, free: Interval) -> Option<Interval> {
+    let len = free.length()
+    match rule {
+        .Full => if len >= duration { .Some(Interval { start: free.start, end: free.end - duration }) } else { .None },
+        .Start { minutes } => {
+            let req = minutes * MINUTE
+            if req <= duration && len >= req { .Some(Interval { start: free.start, end: free.end - req }) } else { .None }
+        },
+        .End { minutes } => {
+            let req = minutes * MINUTE
+            if req <= duration && len >= req { .Some(Interval { start: free.start + req - duration, end: free.end - duration }) } else { .None }
+        },
+        .Percentage { percent } => {
+            let req = std.num.max(1, (duration * percent + 99) / 100)
+            if req <= duration && len >= req { .Some(Interval { start: free.start + req - duration, end: free.end - req }) } else { .None }
+        },
+    }
+}
+
+priv fn satisfies_start(rule: Rule, meeting: Interval, portion: Interval) -> bool {
+    if rule_start_range(rule, meeting.length(), portion) is .Some(range) {
+        range.start <= meeting.start && meeting.start <= range.end
+    } else {
+        false
+    }
+}
+
 priv fn attended(rule: Rule, meeting: Interval, portions: Vec<Interval>, longest: Option<Interval>) -> Option<Interval> {
     let .Some(best) = longest else { return .None }
     match rule {
-        .Full => if best.length() == meeting.length() { longest } else { .None },
-        .Percentage { percent } => if best.length() * 100 >= meeting.length() * percent { longest } else { .None },
-        .Start { minutes } => portions.find({ p => p.start == meeting.start && p.length() >= minutes * MINUTE }),
-        .End { minutes } => portions.find({ p => p.end == meeting.end && p.length() >= minutes * MINUTE }),
+        .Full | .Percentage { .. } => if satisfies_start(rule, meeting, best) { longest } else { .None },
+        .Start { .. } | .End { .. } => portions.find({ p => satisfies_start(rule, meeting, p) }),
     }
 }
 
