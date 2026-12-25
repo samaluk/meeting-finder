@@ -147,18 +147,13 @@ priv fn any_search(mut t: std.Tape) -> Search {
 
 priv fn holds(i: Interval, moment: i64) -> bool { i.start <= moment && moment < i.end }
 
-priv fn pausing(p: Participant, moment: i64) -> bool {
-    p.days.any({ d => d.shift is .Some(shift) && d.pause is .Some(pause) && holds(shift, moment) && holds(pause, moment) })
-}
-
-priv fn working(p: Participant, moment: i64) -> bool {
-    p.days.any({ d => d.shift is .Some(shift) && holds(shift, moment) }) && !pausing(p, moment)
-}
-
 priv fn occupied(p: Participant, s: Search, moment: i64) -> bool {
-    p.calendars.any({ i =>
-        s.calendars[i].any({ b => holds(Interval { start: b.start - s.buffer, end: b.end + s.buffer }, moment) })
-    })
+    for i in p.calendars {
+        for b in s.calendars[i] {
+            if b.start - s.buffer <= moment && moment < b.end + s.buffer { return true }
+        }
+    }
+    false
 }
 
 /// Reads one participant's meeting one tick at a time, straight from the specification.
@@ -168,10 +163,20 @@ priv fn witness(p: Participant, s: Search, meeting: Interval) -> Explanation {
     let moment = meeting.start
     while moment < meeting.end {
         let next = moment + TICK
-        if !working(p, moment) { away = true }
-        if pausing(p, moment) { paused = true }
-        if occupied(p, s, moment) { busy = true }
-        if working(p, moment) && !occupied(p, s, moment) && !p.unknown {
+        let in_shift = false
+        let in_pause = false
+        for d in p.days {
+            if d.shift is .Some(shift) && holds(shift, moment) {
+                in_shift = true
+                if d.pause is .Some(pause) && holds(pause, moment) { in_pause = true }
+            }
+        }
+        let is_working = in_shift && !in_pause
+        let is_busy = occupied(p, s, moment)
+        if !is_working { away = true }
+        if in_pause { paused = true }
+        if is_busy { busy = true }
+        if is_working && !is_busy && !p.unknown {
             let last = portions.len()
             if last > 0 && portions[last - 1].end == moment { portions[last - 1].end = next }
             else { portions.push(Interval { start: moment, end: next }) }
@@ -227,13 +232,20 @@ priv fn beats(a: Choice, b: Choice) -> bool {
 priv fn best_first(pool: Vec<Choice>, limit: u64, apart: bool) -> Vec<Choice> {
     let picked: Vec<Choice> = []
     while picked.len() < limit {
-        let open = [c.clone() for c in pool if !picked.any({ p =>
-            p.meeting == c.meeting || (apart && p.meeting.start < c.meeting.end && c.meeting.start < p.meeting.end)
-        })]
-        if open.is_empty() { break }
-        let best: u64 = 0
-        for i in 1..open.len() { if beats(open[i], open[best]) { best = i } }
-        picked.push(open[best].clone())
+        let best: Option<u64> = .None
+        for i in 0..pool.len() {
+            let c = pool[i]
+            if picked.any({ p =>
+                p.meeting == c.meeting || (apart && p.meeting.start < c.meeting.end && c.meeting.start < p.meeting.end)
+            }) { continue }
+            if best is .Some(b) {
+                if beats(c, pool[b]) { best = .Some(i) }
+            } else {
+                best = .Some(i)
+            }
+        }
+        let .Some(winner) = best else { break }
+        picked.push(pool[winner].clone())
     }
     picked
 }
@@ -242,12 +254,13 @@ priv fn search_slowly(s: Search) -> Findings {
     let slots = [i.to_i64() * s.step for i in 0..1000 if i.to_i64() * s.step + s.duration <= s.window]
     let judged = [judge(s, Interval { start, end: start + s.duration }) for start in slots if start >= s.now]
     let valid = [c.clone() for c in judged if c.conflicts.is_empty() && c.available_count >= s.min_attendance]
-    let blocked = [c.clone() for c in judged if c.available_count > 0]
     Findings {
         evaluated_count: slots.len(),
         valid_count: valid.len(),
         candidates: best_first(valid, s.max_results, true),
-        blocked: if valid.is_empty() { best_first(blocked, std.num.min(5, s.max_results), false) } else { [] },
+        blocked: if valid.is_empty() {
+            best_first([c.clone() for c in judged if c.available_count > 0], std.num.min(5, s.max_results), false)
+        } else { [] },
     }
 }
 

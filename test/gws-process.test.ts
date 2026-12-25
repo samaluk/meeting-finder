@@ -62,9 +62,9 @@ describe("live gws process boundary", () => {
           makeGwsProcessLive(
             file,
             ProviderConfigTest({
-              processTimeoutMs: 1_000,
+              processTimeoutMs: 100,
               maxConcurrency: 2,
-              maxRetries: 2,
+              maxRetries: 0,
               retryBaseMs: 1,
             }),
           ).pipe(Layer.provide(BunServices.layer)),
@@ -85,9 +85,9 @@ describe("live gws process boundary", () => {
           makeGwsProcessLive(
             file,
             ProviderConfigTest({
-              processTimeoutMs: 1_000,
+              processTimeoutMs: 100,
               maxConcurrency: 2,
-              maxRetries: 2,
+              maxRetries: 0,
               retryBaseMs: 1,
             }),
           ).pipe(Layer.provide(BunServices.layer)),
