@@ -20,14 +20,7 @@ export default defineConfig({
     rules: {
       "landmines-testing/no-test-doubles": "error",
       "landmines-testing/strict-msw": "error",
-      "landmines-testing/no-fixed-sleep": [
-        "error",
-        {
-          allow: {
-            "test/gws-process.test.ts": 1,
-          },
-        },
-      ],
+      "landmines-testing/no-fixed-sleep": "error",
       "landmines-testing/no-unsignaled-poll": "error",
       "landmines-testing/no-flake-masking": "error",
       "landmines-structure/test-file-names": "error",

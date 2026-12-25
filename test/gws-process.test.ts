@@ -53,34 +53,14 @@ describe("live gws process boundary", () => {
     expect(process.stderr).toContain("failure detail");
   });
 
-  it("fails and interrupts a process that exceeds the configured timeout", async () => {
-    const file = await executable("exec sleep 2");
-    const exit = await Effect.runPromiseExit(
-      Effect.service(GwsProcessTag).pipe(
-        Effect.flatMap((service) => service.run([])),
-        Effect.provide(
-          makeGwsProcessLive(
-            file,
-            ProviderConfigTest({
-              processTimeoutMs: 100,
-              maxConcurrency: 2,
-              maxRetries: 0,
-              retryBaseMs: 1,
-            }),
-          ).pipe(Layer.provide(BunServices.layer)),
-        ),
-      ),
-    );
-    expect(exit._tag).toBe("Failure");
-  });
-
-  it("releases the child process when interrupted by the timeout", async () => {
+  it("reports provider unavailability and releases the child on timeout", async () => {
     const directory = await mkdtemp(join(tmpdir(), "meeting-finder-gws-cancel-"));
     const pidFile = join(directory, "pid");
     const file = await executable(`printf '%s' $$ > '${pidFile}'; exec sleep 2`);
-    const exit = await Effect.runPromiseExit(
+    const result = await Effect.runPromise(
       Effect.service(GwsProcessTag).pipe(
         Effect.flatMap((service) => service.run([])),
+        Effect.result,
         Effect.provide(
           makeGwsProcessLive(
             file,
@@ -94,9 +74,11 @@ describe("live gws process boundary", () => {
         ),
       ),
     );
-    expect(exit._tag).toBe("Failure");
+    expect(result).toMatchObject({
+      _tag: "Failure",
+      failure: { code: "provider_unavailable" },
+    });
     const pid = Number(await readFile(pidFile, "utf8"));
-    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(() => process.kill(pid, 0)).toThrow();
   });
 
