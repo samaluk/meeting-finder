@@ -22,8 +22,8 @@
     "build": "vp build",
     "build:site": "vp build --config vite.site.config.ts",
     "test:bun": "bun node_modules/vite-plus/bin/vp test run",
-    "test:all": "vp run build && vp run build:site && vp run test:bun",
-    "lint:boundaries": "fallow architecture --fail-on-issues && fallow dead-code --unresolved-imports --fail-on-issues",
+    "test:all": "vp build && vp build --config vite.site.config.ts && bun node_modules/vite-plus/bin/vp test run",
+    "lint:boundaries": "FALLOW_UPDATE_CHECK=off fallow architecture --fail-on-issues && FALLOW_UPDATE_CHECK=off fallow dead-code --unresolved-imports --fail-on-issues",
     "effect:diagnostics": "effect-tsgo diagnostics --project tsconfig.json"
   },
   "dependencies": {

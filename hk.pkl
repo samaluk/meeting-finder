@@ -3,12 +3,12 @@ amends "package://github.com/jdx/hk/releases/download/v2.5.0/hk@2.5.0#/Config.pk
 local stagedChecks = new Mapping {
   ["format"] {
     glob = List("**/*.json", "**/*.md", "**/*.ts", "**/*.html", "**/*.css", ".github/**/*.yml", ".github/**/*.yaml", "pnpm-workspace.yaml")
-    check = "pnpm exec vp fmt --check {{files}}"
-    fix = "pnpm exec vp fmt {{files}}"
+    check = "./node_modules/.bin/vp fmt --check {{files}}"
+    fix = "./node_modules/.bin/vp fmt {{files}}"
   }
   ["lint"] {
     glob = List("**/*.ts")
-    check = "pnpm exec vp lint {{files}}"
+    check = "./node_modules/.bin/vp lint {{files}}"
   }
   ["jactionlint"] {
     glob = List(".github/workflows/*.yml", ".github/workflows/*.yaml")
@@ -18,28 +18,26 @@ local stagedChecks = new Mapping {
 
 local fullChecks = new Mapping {
   ["static"] {
-    check = "pnpm exec vp check"
-    exclusive = true
+    check = "./node_modules/.bin/vp check"
   }
   ["boundaries"] {
-    check = "pnpm exec vp run lint:boundaries"
+    check = "./node_modules/.bin/vp run lint:boundaries"
   }
   ["effect-diagnostics"] {
-    check = "pnpm exec vp run effect:diagnostics"
-    exclusive = true
+    check = "./node_modules/.bin/vp run effect:diagnostics"
   }
   ["engine"] {
     check = "scripts/engine.sh check"
   }
   ["tests"] {
-    check = "pnpm exec vp run test:all"
+    check = "./node_modules/.bin/vp run test:all"
     exclusive = true
   }
   ["jactionlint"] {
-    check = "mise run lint-actions"
+    check = "jactionlint"
   }
   ["secrets"] {
-    check = "mise run scan-secrets"
+    check = "sh .github/scripts/scan-secrets.sh"
   }
 }
 
