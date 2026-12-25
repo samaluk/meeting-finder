@@ -8,6 +8,7 @@ import {
 import { gwsFailure } from "../gws-diagnostics.js";
 import type { GwsProcess, GwsProcessResult } from "../gws-process.js";
 const MAX_PAGES = 100;
+export const MAX_PAGE_SIZE = 1000;
 export const error = (
   detail: string,
   resolution = "Check gws authentication and provider access",

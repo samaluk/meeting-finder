@@ -81,7 +81,7 @@ describe("gws directory adapter", () => {
     expect(f.calls[0]?.slice(0, 4)).toEqual(["chat", "spaces", "members", "list"]);
     expect(jsonArg(f.calls[0] ?? [], "--params")).toMatchObject({
       parent: "spaces/demo",
-      pageSize: 100,
+      pageSize: 1000,
     });
     expect(f.calls[2]?.slice(0, 3)).toEqual(["people", "people", "getBatchGet"]);
   });
@@ -157,6 +157,36 @@ describe("gws directory adapter", () => {
         ),
       ),
     ).toBe(true);
+  });
+
+  it.each([
+    ["chat_space", "spaces"],
+    ["contact_group", "contactGroups"],
+  ] as const)("lists a large %s collection in one provider call", async (kind, key) => {
+    const entries = Array.from({ length: 450 }, (_, i) => ({
+      [kind === "chat_space" ? "name" : "resourceName"]: `${key}/${i}`,
+    }));
+    const calls: Array<ReadonlyArray<string>> = [];
+    const service = directory({
+      run: (args) =>
+        Effect.sync(() => {
+          calls.push(args);
+          const { pageSize, pageToken } = jsonArg(args, "--params");
+          const start = Number(pageToken ?? 0);
+          const end = start + Number(pageSize);
+          return {
+            stdout: JSON.stringify({
+              [key]: entries.slice(start, end),
+              ...(end < entries.length ? { nextPageToken: String(end) } : {}),
+            }),
+            stderr: "",
+            exitCode: 0,
+          };
+        }),
+    });
+    const listed = await Effect.runPromise(service.list(kind));
+    expect(listed).toHaveLength(450);
+    expect(calls).toHaveLength(1);
   });
 
   it("resolves primary through calendar calendars.get", async () => {
