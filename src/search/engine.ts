@@ -1,89 +1,92 @@
-import { Effect, Schema } from "effect";
-import { AttendanceRuleSchema } from "../domain/participant.js";
+import { Effect } from "effect";
+import type { AttendanceRule } from "../domain/participant.js";
 import { ENGINE_WASM_BASE64 } from "./engine/wasm.generated.js";
 
 /** Room for one explanation with a few free portions. A bigger answer costs a second call. */
 const EXPLANATION_BYTES = 512;
 
 /** Nanoseconds since the search window opened. A window is short enough to keep them exact. */
-const IntervalSchema = Schema.Struct({ start: Schema.Int, end: Schema.Int });
-export type EngineInterval = Schema.Schema.Type<typeof IntervalSchema>;
+export interface EngineInterval {
+  readonly start: number;
+  readonly end: number;
+}
 
-const EngineSearchSchema = Schema.Struct({
-  window: Schema.Int,
-  now: Schema.Int,
-  step: Schema.Int,
-  duration: Schema.Int,
-  buffer: Schema.Int,
-  minAttendance: Schema.Int,
-  maxResults: Schema.Int,
-  calendars: Schema.Array(Schema.Array(IntervalSchema)),
-  participants: Schema.Array(
-    Schema.Struct({
-      required: Schema.Boolean,
-      weight: Schema.Int,
-      rule: AttendanceRuleSchema,
-      unknown: Schema.Boolean,
-      days: Schema.Array(
-        Schema.Struct({
-          start: Schema.Int,
-          shift: Schema.NullOr(IntervalSchema),
-          pause: Schema.NullOr(IntervalSchema),
-        }),
-      ),
-      calendars: Schema.Array(Schema.Int),
-    }),
-  ),
-});
-export type EngineSearch = Schema.Schema.Type<typeof EngineSearchSchema>;
-export type EngineParticipant = EngineSearch["participants"][number];
+export interface EngineParticipant {
+  readonly required: boolean;
+  readonly weight: number;
+  readonly rule: AttendanceRule;
+  readonly unknown: boolean;
+  readonly days: ReadonlyArray<{
+    readonly start: number;
+    readonly shift: EngineInterval | null;
+    readonly pause: EngineInterval | null;
+  }>;
+  readonly calendars: ReadonlyArray<number>;
+}
 
-const EngineChoiceSchema = Schema.Struct({
-  meeting: IntervalSchema,
-  score: Schema.Int,
-  availableWeight: Schema.Int,
-  totalWeight: Schema.Int,
-  availableCount: Schema.Int,
-  conflicts: Schema.Array(Schema.Int),
-  participants: Schema.Array(
-    Schema.Struct({
-      observation: Schema.Struct({
-        state: Schema.Literals(["free", "busy", "outside_hours", "unknown"]),
-        reason: Schema.NullOr(Schema.Literals(["day_off", "pause", "hours"])),
-        attendance: Schema.NullOr(IntervalSchema),
-        available: Schema.Int,
-        longest: Schema.Int,
-      }),
-      portions: Schema.Array(IntervalSchema),
-    }),
-  ),
-});
-export type EngineChoice = Schema.Schema.Type<typeof EngineChoiceSchema>;
-export type EngineExplanation = EngineChoice["participants"][number];
+export interface EngineSearch {
+  readonly window: number;
+  readonly now: number;
+  readonly step: number;
+  readonly duration: number;
+  readonly buffer: number;
+  readonly minAttendance: number;
+  readonly maxResults: number;
+  readonly calendars: ReadonlyArray<ReadonlyArray<EngineInterval>>;
+  readonly participants: ReadonlyArray<EngineParticipant>;
+}
 
-const EngineAnswerSchema = Schema.Union([
-  Schema.Struct({
-    found: Schema.Struct({
-      findings: Schema.Struct({
-        evaluatedCount: Schema.Int,
-        validCount: Schema.Int,
-        candidates: Schema.Array(EngineChoiceSchema),
-        blocked: Schema.Array(EngineChoiceSchema),
-      }),
-    }),
-  }),
-  Schema.Struct({
-    malformed: Schema.Struct({ offset: Schema.Int, expected: Schema.String }),
-  }),
-]);
-const encodeSearch = Schema.encodeEffect(Schema.fromJsonString(EngineSearchSchema));
-const decodeAnswer = Schema.decodeUnknownEffect(Schema.fromJsonString(EngineAnswerSchema));
+export interface EngineExplanation {
+  readonly observation: {
+    readonly state: "free" | "busy" | "outside_hours" | "unknown";
+    readonly reason: "day_off" | "pause" | "hours" | null;
+    readonly attendance: EngineInterval | null;
+    readonly available: number;
+    readonly longest: number;
+  };
+  readonly portions: ReadonlyArray<EngineInterval>;
+}
+
+export interface EngineChoice {
+  readonly meeting: EngineInterval;
+  readonly score: number;
+  readonly availableWeight: number;
+  readonly totalWeight: number;
+  readonly availableCount: number;
+  readonly conflicts: ReadonlyArray<number>;
+  readonly participants: ReadonlyArray<EngineExplanation>;
+}
+
+export interface EngineFindings {
+  readonly evaluatedCount: number;
+  readonly validCount: number;
+  readonly candidates: ReadonlyArray<EngineChoice>;
+  readonly blocked: ReadonlyArray<EngineChoice>;
+}
+
+type EngineAnswer =
+  | { readonly found: { readonly findings: EngineFindings } }
+  | { readonly malformed: { readonly offset: number; readonly expected: string } };
+
+const isEngineAnswer = (value: unknown): value is EngineAnswer => {
+  if (typeof value !== "object" || value === null) return false;
+  if ("found" in value && typeof value.found === "object" && value.found !== null) {
+    return "findings" in value.found;
+  }
+  if ("malformed" in value && typeof value.malformed === "object" && value.malformed !== null) {
+    return "offset" in value.malformed && "expected" in value.malformed;
+  }
+  return false;
+};
 
 let compiled: Promise<WebAssembly.Module> | undefined;
 const compile = (): Promise<WebAssembly.Module> =>
   (compiled ??= WebAssembly.compile(
     Uint8Array.from(atob(ENGINE_WASM_BASE64), (character) => character.charCodeAt(0)),
   ));
+
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
 
 const call = (
   instance: WebAssembly.Instance,
@@ -119,13 +122,16 @@ const call = (
 export const runEngine = Effect.fn("meeting-finder.search.engine")(function* (
   search: EngineSearch,
 ) {
-  const request = yield* encodeSearch(search);
+  const request = JSON.stringify(search);
   const module = yield* Effect.promise(compile);
   const expectedBytes = EXPLANATION_BYTES * search.maxResults * (search.participants.length + 1);
   const answer = yield* Effect.sync(() =>
-    call(new WebAssembly.Instance(module), new TextEncoder().encode(request), expectedBytes),
+    call(new WebAssembly.Instance(module), textEncoder.encode(request), expectedBytes),
   );
-  const decoded = yield* decodeAnswer(new TextDecoder().decode(answer));
+  const decoded: unknown = JSON.parse(textDecoder.decode(answer));
+  if (!isEngineAnswer(decoded)) {
+    return yield* Effect.die(new Error("engine returned an unexpected response shape"));
+  }
   if ("found" in decoded) return decoded.found.findings;
   const { offset, expected } = decoded.malformed;
   return yield* Effect.die(new Error(`engine expected ${expected} at byte ${offset}`));
