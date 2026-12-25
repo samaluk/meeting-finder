@@ -74,6 +74,57 @@ pub fn blocked_time(p: Participant, calendars: Vec<Vec<Interval>>, buffer: i64) 
     joined
 }
 
+/// Computes all trusted free intervals across `p`'s local days in one linear sweep.
+pub fn free_time(p: Participant, blocks: Vec<Interval>) -> Vec<Interval> {
+    let free: Vec<Interval> = []
+    if p.unknown { return free }
+    let block_idx: u64 = 0
+    for day in p.days {
+        let .Some(hours) = day.shift else { continue }
+        if hours.length() <= 0 { continue }
+        let has_pause = if day.pause is .Some(pause) { pause.length() > 0 && hours.overlaps(pause) } else { false }
+        if has_pause {
+            if day.pause is .Some(pause) {
+                let before = Interval { start: hours.start, end: std.num.max(hours.start, pause.start) }
+                let after = Interval { start: std.num.min(hours.end, pause.end), end: hours.end }
+                if before.length() > 0 {
+                    while block_idx < blocks.len() && blocks[block_idx].end <= before.start { block_idx += 1 }
+                    let from = before.start
+                    let j = block_idx
+                    while j < blocks.len() && blocks[j].start < before.end {
+                        if blocks[j].start > from { free.push(Interval { start: from, end: blocks[j].start }) }
+                        from = blocks[j].end
+                        j += 1
+                    }
+                    if from < before.end { free.push(Interval { start: from, end: before.end }) }
+                }
+                if after.length() > 0 {
+                    while block_idx < blocks.len() && blocks[block_idx].end <= after.start { block_idx += 1 }
+                    let from = after.start
+                    let j = block_idx
+                    while j < blocks.len() && blocks[j].start < after.end {
+                        if blocks[j].start > from { free.push(Interval { start: from, end: blocks[j].start }) }
+                        from = blocks[j].end
+                        j += 1
+                    }
+                    if from < after.end { free.push(Interval { start: from, end: after.end }) }
+                }
+            }
+        } else {
+            while block_idx < blocks.len() && blocks[block_idx].end <= hours.start { block_idx += 1 }
+            let from = hours.start
+            let j = block_idx
+            while j < blocks.len() && blocks[j].start < hours.end {
+                if blocks[j].start > from { free.push(Interval { start: from, end: blocks[j].start }) }
+                from = blocks[j].end
+                j += 1
+            }
+            if from < hours.end { free.push(Interval { start: from, end: hours.end }) }
+        }
+    }
+    free
+}
+
 /// The parts of `day` inside `meeting` before and after its pause. Either can be empty.
 priv fn Day.working(day: Day, meeting: Interval) -> (Interval, Interval) {
     let nothing = Interval { start: meeting.end, end: meeting.end }
