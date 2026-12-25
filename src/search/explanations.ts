@@ -28,6 +28,17 @@ export const meetingCandidate = (
   const start = instant(choice.meeting.start);
   const end = instant(choice.meeting.end);
   const length = choice.meeting.end - choice.meeting.start;
+  const times = new Map<string, { localStart: string; localEnd: string }>();
+  const localTimes = (timeZone: string) => {
+    const existing = times.get(timeZone);
+    if (existing !== undefined) return existing;
+    const local = {
+      localStart: start.toZonedDateTimeISO(timeZone).toString(),
+      localEnd: end.toZonedDateTimeISO(timeZone).toString(),
+    };
+    times.set(timeZone, local);
+    return local;
+  };
   const observe = (
     participant: ResolvedParticipant,
     { observation, portions }: EngineExplanation,
@@ -43,8 +54,7 @@ export const meetingCandidate = (
       ? {}
       : { attendanceInterval: interval(observation.attendance) }),
     state: observation.state,
-    localStart: start.toZonedDateTimeISO(participant.timeZone).toString(),
-    localEnd: end.toZonedDateTimeISO(participant.timeZone).toString(),
+    ...localTimes(participant.timeZone),
     ...(observation.reason === null ? {} : { reason: REASONS[observation.reason] }),
   });
   const explained = audience.participants.map((participant, index) => {

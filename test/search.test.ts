@@ -207,6 +207,41 @@ describe("MeetingFinder.search", () => {
     expect(candidate?.participants[0]?.localEnd).toContain("05:00");
   });
 
+  it("ranks shared shifts by individual calendars and local breaks across a clock change", async () => {
+    const workingHours = { start: "01:00", end: "05:00", days: [7] };
+    const shift = { timeZone: "America/New_York", workingHours };
+    const result = await runSearch(
+      request({
+        startDate: "2030-03-10",
+        endDate: "2030-03-10",
+        timeZone: shift.timeZone,
+        participants: [
+          { ...participant("host", true, 1), ...shift },
+          { ...participant("east", false, 3), ...shift },
+          { ...participant("central", false, 1), timeZone: "America/Chicago", workingHours },
+          {
+            ...participant("early", false, 1),
+            ...shift,
+            workingHours: { ...workingHours, breakStart: "04:00", breakEnd: "05:00" },
+          },
+        ],
+      }),
+      {
+        host: [{ start: "2030-03-10T07:00:00Z", end: "2030-03-10T08:00:00Z" }],
+        east: [{ start: "2030-03-10T06:00:00Z", end: "2030-03-10T07:00:00Z" }],
+      },
+    );
+    expect(result.candidates.map(({ start, availableWeight }) => [start, availableWeight])).toEqual(
+      [
+        ["2030-03-10T08:00:00Z", 5],
+        ["2030-03-10T06:00:00Z", 2],
+      ],
+    );
+    const best = result.candidates[0]?.participants;
+    expect(best?.find((item) => item.participantId === "central")?.localStart).toContain("T03:00");
+    expect(best?.find((item) => item.participantId === "east")?.localStart).toContain("T04:00");
+  });
+
   it("keeps an occupied interval outside the buffer boundary free", async () => {
     const result = await runSearch(
       { ...request({ bufferMinutes: 10 }), participants: [participant("required", true, 1)] },

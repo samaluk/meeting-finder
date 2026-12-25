@@ -77,21 +77,28 @@ export const engineTerms = (
   };
 };
 
-/** Express one person's policy and calendars in the same nanoseconds, with no time zones left. */
-export const engineParticipant = (
-  participant: ResolvedParticipant,
+export const prepareParticipant = (
   window: SearchWindow,
   calendarIds: ReadonlyArray<string>,
   calendars: CalendarSnapshot,
-): EngineParticipant => {
-  return {
-    required: participant.required,
-    weight: participant.weight,
-    rule: participant.attendanceRule,
-    unknown: participant.calendarIds.some(
-      (id) => calendars.unknownCalendars.has(id) || !calendars.busyByCalendar.has(id),
-    ),
-    days: localDays(participant, window),
-    calendars: participant.calendarIds.map((id) => calendarIds.indexOf(id)),
+) => {
+  const daysByPolicy = new Map<string, EngineParticipant["days"]>();
+  return (participant: ResolvedParticipant): EngineParticipant => {
+    const key = JSON.stringify([participant.timeZone, participant.workingHours]);
+    let days = daysByPolicy.get(key);
+    if (days === undefined) {
+      days = localDays(participant, window);
+      daysByPolicy.set(key, days);
+    }
+    return {
+      required: participant.required,
+      weight: participant.weight,
+      rule: participant.attendanceRule,
+      unknown: participant.calendarIds.some(
+        (id) => calendars.unknownCalendars.has(id) || !calendars.busyByCalendar.has(id),
+      ),
+      days,
+      calendars: participant.calendarIds.map((id) => calendarIds.indexOf(id)),
+    };
   };
 };
