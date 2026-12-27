@@ -32,35 +32,41 @@ fn command(args: Vec<str>) -> str needs { std.sys.Env, std.sys.Process, Zones, s
     if args.is_empty() || args.contains("--help") || args.contains("-h") || args[0] == "help" { return HELP.clone() }
     let opts = arguments(args)?
     if args[0] == "init" { return std.json.encode<Request>(initial(opts.demo)?) }
-    if !opts.demo {
-        let limits = provider_limits()?
-        let signals = try { std.sys.Signals.open([.Int, .Term])? } catch { _ => fail unavailable("Cannot watch for interruption") }
-        defer signals.close() ?? ()
-        provide { Interrupt(signals), LocalGws(limits) } {
-            if args[0] == "sources" { return std.json.encode<Sources>(live_sources(opts.path)?) }
-            fail invalid("This operation requires demo mode", "Use --demo")
-        }
+    if args[0] == "serve" && opts.demo { serve(opts)?; return "" }
+    if opts.demo {
+        if args[0] == "sources" { return std.json.encode<Sources>(demo_sources(opts.path)?) }
+        provide { DemoDirectory, DemoCalendar } { return run_request(args[0], opts, "demo")? }
     }
-    if args[0] == "serve" { serve(opts)?; return "" }
-    if args[0] == "sources" { return std.json.encode<Sources>(demo_sources(opts.path)?) }
-    if args[0] != "resolve" && args[0] != "search" {
-        fail invalid("Unknown command: ${args[0]}", "Run meeting-finder --help")
+    let limits = provider_limits()?
+    let signals = try { std.sys.Signals.open([.Int, .Term])? } catch { _ => fail unavailable("Cannot watch for interruption") }
+    defer signals.close() ?? ()
+    provide { Interrupt(signals), LocalGws(limits), GoogleDirectory, GoogleCalendar } {
+        if args[0] == "sources" { return std.json.encode<Sources>(live_sources(opts.path)?) }
+        run_request(args[0], opts, "live")?
+    }
+}
+
+fn run_request(operation: str, opts: Arguments, mode: str) -> str
+    needs { Zones, std.sys.Fs, std.sys.Stdio, std.sys.Clock, Directory, CalendarAvailability } fails { FinderError }
+{
+    if operation != "resolve" && operation != "search" {
+        fail invalid("Unknown command: ${operation}", "Run meeting-finder --help")
     }
     let raw = if opts.path == "" { initial(opts.demo)? } else {
         let data = read_config(opts.path)?
         decode_request(data.view_of())?
     }
+    let automatic = opts.path == "" && !opts.demo
     configure(mut raw, opts.flags)?
-    let request = validate_request(raw, args[0] == "search")?
-    provide { DemoDirectory, DemoCalendar } {
-        let audience = resolve(request)?
-        if args[0] == "search" {
-            let result = search(audience)?
-            if opts.text { return text_result(result) }
-            return std.json.encode<Outcome>(Outcome { mode: "demo", result })
-        }
-        std.json.encode<Resolution>(Resolution { mode: "demo", audience })
+    if automatic && raw.sources.is_some() { raw.participants = .None }
+    let request = validate_request(raw, operation == "search")?
+    let audience = resolve(request)?
+    if operation == "search" {
+        let result = search(audience)?
+        if opts.text { return text_result(result, opts.demo) }
+        return std.json.encode<Outcome>(Outcome { mode: mode.clone(), result })
     }
+    std.json.encode<Resolution>(Resolution { mode: mode.clone(), audience })
 }
 
 pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } {

@@ -1,0 +1,112 @@
+namespace finder
+
+@derive(std.Json)
+struct Item { id: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct FreeBusy {
+    time_min: str,
+    time_max: str,
+    calendar_expansion_max: u64 = 50,
+    group_expansion_max: u64 = 100,
+    items: Vec<Item>,
+}
+
+fn freebusy(ids: Vec<str>, range: Window) -> std.json.Value needs { Gws } fails { FinderError } {
+    let body = FreeBusy {
+        time_min: "${iso(range.start)}Z", time_max: "${iso(range.end)}Z",
+        items: [Item { id: id.clone() } for id in ids],
+    }
+    Gws.read(.FreeBusy, "{}", std.json.encode<FreeBusy>(body))?
+}
+
+fn group_members(group: str) -> Vec<Member> needs { Gws } fails { FinderError } {
+    let doc = freebusy([group.clone()], Window { start: 0, end: DAY })?
+    let groups = nested(doc, "groups")
+    if !(groups is .Object { .. }) { fail bad_response("Google Group freebusy response has no groups") }
+    let entry = try { groups.get(group)? } catch { _ => fail bad_response("Google Group freebusy response omitted $group") }
+    let errors: Option<std.json.Value> = try { entry.get("errors")? }
+    if errors.is_some() {
+        let issues = list_field(entry, "errors", "Google Group $group expansion errors are malformed")?
+        if !issues.is_empty() { fail bad_response("Google Group $group expansion failed") }
+    }
+    let people: Vec<Member> = []
+    for value in list_field(entry, "calendars", "Google Group freebusy response has no calendars")? {
+        let .Str { value: address } = value else { fail bad_response("Google Group $group expansion has malformed calendars") }
+        if address.trim() == "" { fail bad_response("Google Group $group expansion has malformed calendars") }
+        people.push(Member { id: address.trim().lower() })
+    }
+    people
+}
+
+fn stamp(raw: str) -> Option<i64> {
+    try { std.time.parse_rfc3339(raw)?.ns }
+}
+
+fn verify_coverage(doc: std.json.Value, range: Window) fails { FinderError } {
+    let low = property(doc, "timeMin")
+    let high = property(doc, "timeMax")
+    if low.is_none() || high.is_none() { fail bad_response("gws freebusy response does not declare its coverage window") }
+    let .Some(start) = stamp(low.unwrap_or("")) else { fail bad_response("gws freebusy response has invalid coverage instants") }
+    let .Some(end) = stamp(high.unwrap_or("")) else { fail bad_response("gws freebusy response has invalid coverage instants") }
+    if end <= start { fail bad_response("gws freebusy response has an invalid coverage window") }
+    if range.start < -9223372036 || range.end > 9223372036 ||
+        start > range.start * SECOND || end < range.end * SECOND {
+        fail bad_response("gws freebusy response does not cover the requested window")
+    }
+}
+
+fn calendar_issue(value: std.json.Value) -> str {
+    let .List { items } = value else { return "calendar errors are malformed" }
+    for i in 0..items.len() {
+        let e = items.get(i)
+        if property(e, "domain").is_none() || property(e, "reason").is_none() { return "calendar errors are malformed" }
+    }
+    if items.len() == 0 { "" } else { "calendar access failed" }
+}
+
+fn read_calendar(collection: std.json.Value, id: str) -> Calendar {
+    let c = Calendar { id: id.clone(), busy: [], error: .None }
+    let entry: Option<std.json.Value> = try { collection.get(id)? }
+    let .Some(raw) = entry else { c.error = .Some("calendar omitted from provider response"); return c }
+    if !(raw is .Object { .. }) { c.error = .Some("calendar response is malformed"); return c }
+    let errors: Vec<str> = []
+    let issues: Option<std.json.Value> = try { raw.get("errors")? }
+    if issues is .Some(value) {
+        let reason = calendar_issue(value)
+        if reason != "" { errors.push(reason) }
+    }
+    let malformed = false
+    if nested(raw, "busy") is .List { items } {
+        for i in 0..items.len() {
+            let item = items.get(i)
+            let start = stamp(property(item, "start").unwrap_or(""))
+            let end = stamp(property(item, "end").unwrap_or(""))
+            if start is .Some(a) && end is .Some(b) && a < b {
+                c.busy.push(Window { start: a / SECOND, end: b / SECOND, start_fraction: a % SECOND, end_fraction: b % SECOND })
+            } else { malformed = true }
+        }
+    } else { malformed = true }
+    if malformed { errors.push("calendar busy response is malformed") }
+    if !errors.is_empty() { c.error = .Some(std.text.join(errors, "; ")) }
+    c
+}
+
+layer GoogleCalendar: CalendarAvailability needs { Gws } {
+    fn query(ids: Vec<str>, range: Window) -> Coverage fails { FinderError } {
+        let calendars: Vec<Calendar> = []
+        let first: u64 = 0
+        while first < ids.len() {
+            let end = std.num.min(first + 50, ids.len())
+            let batch = [ids[i].clone() for i in first..end]
+            let doc = freebusy(batch, range)?
+            let collection = nested(doc, "calendars")
+            if !(collection is .Object { .. }) { fail bad_response("gws freebusy response is malformed") }
+            verify_coverage(doc, range)?
+            for id in batch { calendars.push(read_calendar(collection, id)) }
+            first = end
+        }
+        Coverage { range, calendars }
+    }
+}

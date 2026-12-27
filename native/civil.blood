@@ -57,7 +57,7 @@ fn local_time(zone: Zone, instant: i64) -> str {
 }
 
 @derive(Copy)
-struct Window { start: i64, end: i64 }
+struct Window { start: i64, end: i64, start_fraction: i64 = 0, end_fraction: i64 = 0 }
 
 fn search_window(a: Audience) -> Window needs { Zones } fails { FinderError } {
     let r = a.request

@@ -46,8 +46,13 @@ struct SearchResult {
     calendars_with_errors: Vec<CalendarError>,
 }
 
+fn utc_at(origin: i64, offset: i64) -> str {
+    if offset % SECOND == 0 { return "${iso(origin + offset / SECOND)}Z" }
+    std.time.format_rfc3339(std.time.Timestamp { ns: origin * SECOND + offset })
+}
+
 fn portion(origin: i64, span: meetings.Interval) -> Portion {
-    Portion { start: "${iso(origin + span.start / SECOND)}Z", end: "${iso(origin + span.end / SECOND)}Z" }
+    Portion { start: utc_at(origin, span.start), end: utc_at(origin, span.end) }
 }
 
 fn present(c: meetings.Choice, a: Audience, zones: Vec<Zone>, origin: i64) -> Candidate {

@@ -110,6 +110,97 @@ class Provider(unittest.TestCase):
             self.assertEqual(result["code"], "provider_unavailable")
             self.assertEqual(len(self.calls()), 3 if code == 429 else 1)
 
+    def test_primary_and_directory(self):
+        self.stub(
+            {"memberships": [
+                {"state": "JOINED", "member": {"type": "HUMAN", "name": "users/A@example.test"}},
+                {"state": "JOINED", "member": {"type": "BOT", "name": "users/bot"}},
+                {"state": "INVITED", "member": {"name": "users/later"}},
+            ], "nextPageToken": "next"},
+            {"memberships": [
+                {"state": "JOINED", "groupMember": {"name": "groups/test"}},
+                {"state": "JOINED", "member": {"name": "users/123"}},
+            ]},
+            {"groups": {"team@example.test": {"calendars": ["extra@example.test"]}}},
+            {"responses": [{"person": {"resourceName": "people/123", "emailAddresses": [
+                {"value": "b@example.test", "metadata": {"primary": True}}, {"value": "other@example.test"}
+            ], "names": [{"displayName": "B"}]}}]},
+            {"id": "A@example.test"},
+        )
+        result = self.run_cli("resolve", "-", data={
+            "sources": [{"type": "chat_space", "ref": "https://chat.google.com/room/abc?ref=123"}],
+            "groupAliases": {"groups/test": "team@example.test"},
+            "participants": [{"id": "primary", "calendarIds": ["primary"]}],
+            "overrides": [{"id": "primary", "weight": 9}],
+        })
+        self.assertEqual([p["id"] for p in result["participants"]],
+                         ["a@example.test", "b@example.test", "extra@example.test"])
+        self.assertEqual(result["participants"][0]["weight"], 9)
+        self.assertEqual(result["participants"][1]["name"], "B")
+        self.assertEqual([o["reason"] for o in result["sources"][0]["omitted"]], ["bot", "pending invitation"])
+        self.assertEqual(len(self.calls()), 5)
+        self.assertEqual(json.loads(self.calls()[0][-1])["parent"], "spaces/abc")
+        self.assertEqual(json.loads(self.calls()[3][-1])["resourceNames"], ["people/123"])
+
+    def test_contacts(self):
+        groups = {"contactGroups": [{"name": "Work", "resourceName": "contactGroups/team"}]}
+        group = {"memberResourceNames": ["people/abc"], "memberCount": 1}
+        person = {"responses": [{"person": {
+            "resourceName": "people/abc", "emailAddresses": [{"value": "A@example.test"}],
+        }}]}
+        self.stub(groups, group, person)
+        result = self.run_cli("resolve", "--contacts", "Work")
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["participants"][0]["id"], "a@example.test")
+        for responses in (
+            [groups, group | {"memberCount": 2}],
+            [{"contactGroups": groups["contactGroups"] * 2}],
+            [groups, group, {"responses": []}],
+            [groups, group, {"responses": [{"person": {"resourceName": "people/abc",
+                "emailAddresses": [{"value": "a"}, {"value": "b"}]}}]}],
+        ):
+            self.stub(*responses)
+            err = self.run_cli("resolve", "--contacts", "Work", status=1)
+            self.assertEqual(err["code"], "provider_response_invalid")
+
+    def test_calendar_batching_and_coverage(self):
+        query = {"timeZone": "UTC", "startDate": "2030-01-07", "endDate": "2030-01-07",
+                 "bufferMinutes": 15, "durationMinutes": 60, "maxResults": 1,
+                 "participants": [{"id": f"p{i}@example.test", "timeZone": "UTC"} for i in range(51)]}
+        base = {"timeMin": "2030-01-06T23:45:00Z", "timeMax": "2030-01-08T00:15:00Z"}
+        calendars = {p["id"]: {"busy": []} for p in query["participants"]}
+        self.stub(base | {"calendars": calendars})
+        result = self.run_cli("search", "-", data=query)
+        self.assertEqual(result["candidates"][0]["availableCount"], 51)
+        self.assertEqual(result["mode"], "live")
+        batches = [json.loads(call[-1]) for call in self.calls()]
+        self.assertEqual([len(b["items"]) for b in batches], [50, 1])
+        for call, batch in zip(self.calls(), batches):
+            self.assertEqual(call[:3], ["calendar", "freebusy", "query"])
+            self.assertEqual(batch["timeMin"], base["timeMin"])
+            self.assertEqual(batch["timeMax"], base["timeMax"])
+        for patch in ({"timeMin": "2030-01-07T00:00:00Z"}, {"timeMax": "invalid"}):
+            self.stub(base | {"calendars": calendars}, base | {"calendars": calendars} | patch)
+            err = self.run_cli("search", "-", data=query, status=1)
+            self.assertEqual(err["code"], "provider_response_invalid")
+
+    def test_conservative_evidence(self):
+        query = {"timeZone": "UTC", "startDate": "2030-01-07", "endDate": "2030-01-07",
+                 "durationMinutes": 60, "maxResults": 1, "participantDefaults": {"timeZone": "UTC"},
+                 "participants": [{"id": "host"}, {"id": "partial", "required": False},
+                                  {"id": "guest", "required": False, "calendarIds": ["room", "missing"]}]}
+        busy = {"start": "2030-01-07T09:15:00.123456789Z", "end": "2030-01-07T18:00:00Z"}
+        self.stub({"timeMin": "2030-01-07T00:00:00Z", "timeMax": "2030-01-08T00:00:00Z",
+                   "calendars": {"host": {"busy": []}, "partial": {"busy": [busy]},
+                                 "room": {"busy": [busy, {}]}}})
+        result = self.run_cli("search", "-", data=query)
+        host, partial, guest = result["candidates"][0]["participants"]
+        self.assertTrue(host["ruleSatisfied"])
+        self.assertEqual(partial["availableIntervals"][0]["end"], busy["start"])
+        self.assertEqual(guest["state"], "busy")
+        self.assertEqual(guest["availableIntervals"], [])
+        self.assertEqual(len(result["calendarsWithErrors"]), 2)
+
     def assert_gone(self):
         pid = int((self.root / "pid").read_text())
         with self.assertRaises(ProcessLookupError):

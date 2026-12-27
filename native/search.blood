@@ -36,17 +36,17 @@ fn snapshot(ids: Vec<str>, window: Window, buffer: i64) -> Snapshot
             let c = coverage.calendars[i]
             if c.error is .Some(detail) { errors.push(CalendarError { calendar_id: id.clone(), detail: detail.clone() }) }
             for b in c.busy {
-                if b.end <= b.start {
+                if b.end < b.start || (b.end == b.start && b.end_fraction <= b.start_fraction) {
                     errors.push(CalendarError { calendar_id: id.clone(), detail: "invalid busy interval" })
                     continue
                 }
-                let start = std.num.max(range.start, b.start)
-                let end = std.num.min(range.end, b.end)
-                if start < end {
-                    intervals.push(meetings.Interval {
-                        start: (start - window.start) * SECOND, end: (end - window.start) * SECOND,
-                    })
-                }
+                let start = if b.start < range.start { -buffer * SECOND }
+                    else if b.start >= range.end { (range.end - window.start) * SECOND }
+                    else { (b.start - window.start) * SECOND + b.start_fraction }
+                let end = if b.end < range.start { -buffer * SECOND }
+                    else if b.end >= range.end { (range.end - window.start) * SECOND }
+                    else { (b.end - window.start) * SECOND + b.end_fraction }
+                if start < end { intervals.push(meetings.Interval { start, end }) }
             }
         } else {
             errors.push(CalendarError { calendar_id: id.clone(), detail: "availability response omitted or malformed calendar" })

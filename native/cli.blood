@@ -1,6 +1,6 @@
 namespace finder
 
-const HELP: str = "meeting-finder — simulated, read-only meeting times\n\n  serve --demo [--port number] [--config file] [--proxy-origin https://host:port]\n  init [--demo]\n  sources spaces|contacts --demo\n  resolve [file|-] [--config file] --demo\n  search [file|-] [--config file] --demo [--text]\n\nSources: --person, --people, --space, --group, --contacts, --emails and --optional-*\nOverrides: --optional id[=weight], --required id[=weight]\nRules: --start-date, --end-date, --timezone, --duration, --step, --buffer, --min-attendance, --max-results"
+const HELP: str = "meeting-finder — read-only meeting times\n\n  serve [--demo] [--port number] [--config file] [--proxy-origin https://host:port]\n  init [--demo]\n  sources spaces|contacts [--demo]\n  resolve [file|-] [--config file] [--demo]\n  search [file|-] [--config file] [--demo] [--text]\n\nSources: --person, --people, --space, --group, --contacts, --emails and --optional-*\nOverrides: --optional id[=weight], --required id[=weight]\nRules: --start-date, --end-date, --timezone, --duration, --step, --buffer, --min-attendance, --max-results"
 
 struct Flag { key: str, value: str }
 struct Arguments {
@@ -29,7 +29,7 @@ fn arguments(args: Vec<str>) -> Arguments fails { FinderError } {
         if pair_opt is .Some(pair) {
             key = pair.before.clone()
             value = pair.after.clone()
-        } else if i < args.len() && !args[i].starts_with("-") {
+        } else if i < args.len() && (!args[i].starts_with("-") || (key == "--config" && args[i] == "-")) {
             value = args[i].clone()
             i += 1
         }
@@ -117,8 +117,9 @@ fn configure(mut r: Request, flags: Vec<Flag>) fails { FinderError } {
     }
 }
 
-fn text_result(result: SearchResult) -> str {
-    let lines: Vec<str> = ["Simulated results (demo)"]
+fn text_result(result: SearchResult, demo: bool) -> str {
+    let lines: Vec<str> = []
+    if demo { lines.push("Simulated results (demo)") }
     if result.candidates.is_empty() { lines.push("No valid candidates") }
     for c in result.candidates {
         lines.push("${c.interval.start} — ${c.interval.end} (${c.score}% rule coverage)")
