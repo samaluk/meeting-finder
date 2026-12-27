@@ -60,6 +60,32 @@ class DemoContract(unittest.TestCase):
         data = json.dumps({"participants": people, "sources": [{"type": "person", "ref": "extra"}]}).encode()
         self.assertEqual(self.execute("resolve", "--demo", "-", data=data, status=1)["code"], "invalid_input")
 
+    def test_defaults_and_sources(self):
+        config = self.execute("init", "--demo")
+        self.assertEqual(config["bufferMinutes"], 10)
+        self.assertEqual(config["timeZone"], "America/Santiago")
+        self.assertEqual(self.execute("resolve", "--demo")["total"], 21)
+        for kind, name in (("spaces", "spaces/example"), ("contacts", "demo-label")):
+            sources = self.execute("sources", "--demo", kind)
+            self.assertEqual(sources["mode"], "demo")
+            self.assertEqual(sources["sources"][0]["id"], name)
+
+    def test_flags(self):
+        result = self.execute(
+            "resolve", "--demo", "-", "--optional-person", "Ada",
+            "--required", "ada=9", "--person", "ADA", "--optional", "ada=4",
+            data=b"{}"
+        )
+        self.assertEqual([s["source"]["required"] for s in result["sources"]], [True, False])
+        self.assertTrue(result["participants"][0]["required"])
+        self.assertEqual(result["participants"][0]["weight"], 9)
+        result = self.execute(
+            "search", "--demo", "--config", str(ROOT / "requests" / "team.json"),
+            "--max-results=2", "--duration", "45"
+        )
+        self.assertEqual(len(result["candidates"]), 2)
+        self.assertEqual(result["audience"]["request"]["durationMinutes"], 45)
+
     def test_search(self):
         for path in sorted((ROOT / "requests").glob("*.json")):
             with self.subTest(case=path.stem):

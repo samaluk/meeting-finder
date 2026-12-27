@@ -29,23 +29,27 @@ struct Resolution {
 struct Outcome { mode: str, @std.Json(flatten: true) result: SearchResult }
 
 fn command(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { FinderError } {
-    let usage = "Use resolve --demo or search --demo with a JSON file or -"
-    if args.is_empty() || (args[0] != "resolve" && args[0] != "search") { fail invalid("Expected a command", usage) }
-    let demo = false
-    let path = ""
-    for i in 1..args.len() {
-        let arg = args[i]
-        if arg == "--demo" { demo = true }
-        else if arg == "--config" && i + 1 < args.len() { continue }
-        else if path == "" && (!arg.starts_with("-") || arg == "-") { path = arg.clone() }
-        else { fail invalid("Unexpected argument: $arg", usage) }
+    if args.is_empty() || args.contains("--help") || args.contains("-h") || args[0] == "help" { return HELP.clone() }
+    let opts = arguments(args)?
+    if args[0] == "init" { return std.json.encode<Request>(initial(opts.demo)?) }
+    if !opts.demo { fail invalid("This build supports demo mode only", "Use --demo") }
+    if args[0] == "sources" { return std.json.encode<Sources>(demo_sources(opts.path)?) }
+    if args[0] != "resolve" && args[0] != "search" {
+        fail invalid("Unknown command: ${args[0]}", "Run meeting-finder --help")
     }
-    if !demo || path == "" { fail invalid("Expected demo mode and configuration", usage) }
-    let data = read_config(path)?
-    let request = validate_request(decode_request(data.view_of())?, args[0] == "search")?
+    let raw = if opts.path == "" { initial(opts.demo)? } else {
+        let data = read_config(opts.path)?
+        decode_request(data.view_of())?
+    }
+    configure(mut raw, opts.flags)?
+    let request = validate_request(raw, args[0] == "search")?
     provide { DemoDirectory, DemoCalendar } {
         let audience = resolve(request)?
-        if args[0] == "search" { return std.json.encode<Outcome>(Outcome { mode: "demo", result: search(audience)? }) }
+        if args[0] == "search" {
+            let result = search(audience)?
+            if opts.text { return text_result(result) }
+            return std.json.encode<Outcome>(Outcome { mode: "demo", result })
+        }
         std.json.encode<Resolution>(Resolution { mode: "demo", audience })
     }
 }
