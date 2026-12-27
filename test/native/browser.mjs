@@ -115,6 +115,17 @@ respond(dispatch("import"));
 const blocked = respond(dispatch("search"));
 assert.match(blocked.html, /Blocked alternatives/);
 assert.doesNotMatch(blocked.html, /Copy proposal/);
+dispatch("calendars", "early@example.testx");
+dispatch("calendars", "early@example.test");
+dispatch("id", "");
+dispatch("id", "new@example.test");
+dispatch("calendars", "custom@example.test", 1);
+dispatch("id", "renamed@example.test", 1);
+const renamed = JSON.parse(dispatch("search").effect.body).request;
+assert.deepEqual(
+  renamed.participants.map((p) => p.calendarIds),
+  [["new@example.test"], ["custom@example.test"]],
+);
 const people = Array.from({ length: 100 }, (_, n) => ({ id: "id" + n, name: "Café <img src=x>" }));
 dispatch("snapshot", JSON.stringify({ participants: people }));
 const large = respond(dispatch("import"));

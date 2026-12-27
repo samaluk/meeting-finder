@@ -3,6 +3,46 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
 const { spawn } = require("node:child_process");
+
+async function checkCalendarRename(page, url) {
+  const field = (row, name) => page.locator(`#person-${row} [data-action="${name}"]`);
+  await page.locator("#person-0 summary").click();
+  const calendars = field(0, "calendars");
+  await calendars.press("End");
+  await page.keyboard.type("x");
+  assert.equal(await calendars.inputValue(), "p1@example.testx");
+  await page.keyboard.press("Backspace");
+  assert.equal(await calendars.inputValue(), "p1@example.test");
+  await field(0, "id").fill("new@example.test");
+  await page.locator("#person-1 summary").click();
+  await field(1, "calendars").fill("custom@example.test");
+  await field(1, "id").fill("second@example.test");
+  await page.locator("#person-2 summary").click();
+  await field(2, "calendars").fill("p3@example.test; other@example.test");
+  await field(2, "id").fill("third@example.test");
+  const visible = await page
+    .locator("[data-action=calendars]")
+    .evaluateAll((inputs) => inputs.slice(0, 4).map((input) => input.value));
+  const posted = page.waitForRequest(url + "/api/v1/search");
+  await page.locator("[data-action=search]").click();
+  const search = (await posted).postDataJSON().request;
+  await page.locator("#snapshot summary").click();
+  const pending = page.waitForEvent("download");
+  await page.locator("[data-action=download]").click();
+  const snapshot = JSON.parse(fs.readFileSync(await (await pending).path()));
+  const expected = [
+    ["new@example.test", ["new@example.test"]],
+    ["second@example.test", ["custom@example.test"]],
+    ["third@example.test", ["p3@example.test", "other@example.test"]],
+    ["p4@example.test", ["p4@example.test"]],
+  ];
+  const entries = (request) => request.participants.slice(0, 4).map((p) => [p.id, p.calendarIds]);
+  assert.deepEqual(
+    { visible, search: entries(search), snapshot: entries(snapshot) },
+    { visible: expected.map(([, ids]) => ids.join("; ")), search: expected, snapshot: expected },
+  );
+}
+
 const server = spawn(
   path.resolve(process.argv[2] || "dist/meeting-finder"),
   ["serve", "--port", "0", "--demo", "--config", "test/native/requests/team.json"],
@@ -41,6 +81,8 @@ const server = spawn(
       );
       try {
         await page.goto(url);
+        await checkCalendarRename(page, url);
+        await page.reload();
         const action = (k) => page.locator('[data-action="' + k + '"]').first();
         const rows = page.locator(".person");
         await rows.first().waitFor();
