@@ -1,0 +1,40 @@
+{
+  "startDate": "2030-01-07",
+  "endDate": "2030-01-07",
+  "timeZone": "America/Santiago",
+  "durationMinutes": 60,
+  "bufferMinutes": 10,
+  "maxResults": 3,
+  "sources": [
+    {
+      "type": "emails",
+      "ref": "Ada@example.test; Bea@example.test",
+      "required": false,
+      "weight": 3
+    }
+  ],
+  "participants": [
+    {
+      "id": "ada@example.test",
+      "name": "Ada",
+      "workingHours": {
+        "start": "09:00",
+        "end": "14:00",
+        "days": [1],
+        "breakStart": "12:15",
+        "breakEnd": "13:00"
+      },
+      "attendanceRule": { "type": "start", "minutes": 20 }
+    },
+    {
+      "id": "primary",
+      "timeZone": "America/New_York",
+      "attendanceRule": { "type": "percentage", "percent": 50 },
+      "calendarIds": ["primary", "shared@example.test"]
+    }
+  ],
+  "overrides": [
+    { "id": "ada@example.test", "required": true, "weight": 5 },
+    { "id": "bea@example.test", "attendanceRule": { "type": "end", "minutes": 30 } }
+  ]
+}

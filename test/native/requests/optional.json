@@ -1,0 +1,7 @@
+{
+  "startDate": "2030-01-07",
+  "endDate": "2030-01-07",
+  "timeZone": "UTC",
+  "durationMinutes": 30,
+  "participants": [{ "id": "guest@example.test", "required": false }]
+}

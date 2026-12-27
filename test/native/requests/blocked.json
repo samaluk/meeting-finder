@@ -1,0 +1,14 @@
+{
+  "startDate": "2030-01-07",
+  "endDate": "2030-01-07",
+  "timeZone": "UTC",
+  "durationMinutes": 60,
+  "participants": [
+    {
+      "id": "early@example.test",
+      "workingHours": { "days": [1], "start": "08:00", "end": "10:00" }
+    },
+    { "id": "late@example.test", "workingHours": { "days": [1], "start": "16:00", "end": "18:00" } }
+  ],
+  "maxResults": 2
+}

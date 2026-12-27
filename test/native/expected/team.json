@@ -1,0 +1,1047 @@
+{
+  "timeZone": "America/Santiago",
+  "audience": {
+    "request": {
+      "startDate": "2030-01-07",
+      "endDate": "2030-01-11",
+      "timeZone": "America/Santiago",
+      "durationMinutes": 60,
+      "bufferMinutes": 10,
+      "maxResults": 1,
+      "sources": [
+        {
+          "type": "chat_space",
+          "ref": "spaces/example",
+          "required": true
+        },
+        {
+          "type": "google_group",
+          "ref": "team@example.test",
+          "required": false
+        }
+      ],
+      "overrides": [
+        {
+          "id": "p2@example.test",
+          "required": true,
+          "weight": 10
+        },
+        {
+          "id": "p20@example.test",
+          "required": true
+        }
+      ],
+      "stepMinutes": 15,
+      "minAttendance": 1
+    },
+    "participants": [
+      {
+        "id": "p1@example.test",
+        "name": "Person 1",
+        "required": false,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p1@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example", "team@example.test"]
+      },
+      {
+        "id": "p2@example.test",
+        "name": "Person 2",
+        "required": true,
+        "weight": 10,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p2@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example", "team@example.test"]
+      },
+      {
+        "id": "p3@example.test",
+        "name": "Person 3",
+        "required": false,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p3@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example", "team@example.test"]
+      },
+      {
+        "id": "p4@example.test",
+        "name": "Person 4",
+        "required": false,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p4@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example", "team@example.test"]
+      },
+      {
+        "id": "p5@example.test",
+        "name": "Person 5",
+        "required": false,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p5@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example", "team@example.test"]
+      },
+      {
+        "id": "p6@example.test",
+        "name": "Person 6",
+        "required": false,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p6@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example", "team@example.test"]
+      },
+      {
+        "id": "p7@example.test",
+        "name": "Person 7",
+        "required": false,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p7@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example", "team@example.test"]
+      },
+      {
+        "id": "p8@example.test",
+        "name": "Person 8",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p8@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example"]
+      },
+      {
+        "id": "p9@example.test",
+        "name": "Person 9",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p9@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example"]
+      },
+      {
+        "id": "p10@example.test",
+        "name": "Person 10",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p10@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example"]
+      },
+      {
+        "id": "p11@example.test",
+        "name": "Person 11",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p11@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example"]
+      },
+      {
+        "id": "p12@example.test",
+        "name": "Person 12",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p12@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example"]
+      },
+      {
+        "id": "p13@example.test",
+        "name": "Person 13",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p13@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example"]
+      },
+      {
+        "id": "p14@example.test",
+        "name": "Person 14",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p14@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example"]
+      },
+      {
+        "id": "p15@example.test",
+        "name": "Person 15",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p15@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example"]
+      },
+      {
+        "id": "p16@example.test",
+        "name": "Person 16",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p16@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example"]
+      },
+      {
+        "id": "p17@example.test",
+        "name": "Person 17",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p17@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example"]
+      },
+      {
+        "id": "p18@example.test",
+        "name": "Person 18",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p18@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example"]
+      },
+      {
+        "id": "p19@example.test",
+        "name": "Person 19",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p19@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example"]
+      },
+      {
+        "id": "p20@example.test",
+        "name": "Person 20",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["p20@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["spaces/example"]
+      },
+      {
+        "id": "extra@example.test",
+        "name": "Extra Person",
+        "required": false,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["extra@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": ["team@example.test"]
+      }
+    ],
+    "sources": [
+      {
+        "source": {
+          "type": "chat_space",
+          "ref": "spaces/example",
+          "required": true
+        },
+        "members": [
+          {
+            "id": "p1@example.test",
+            "name": "Person 1"
+          },
+          {
+            "id": "p2@example.test",
+            "name": "Person 2"
+          },
+          {
+            "id": "p3@example.test",
+            "name": "Person 3"
+          },
+          {
+            "id": "p4@example.test",
+            "name": "Person 4"
+          },
+          {
+            "id": "p5@example.test",
+            "name": "Person 5"
+          },
+          {
+            "id": "p6@example.test",
+            "name": "Person 6"
+          },
+          {
+            "id": "p7@example.test",
+            "name": "Person 7"
+          },
+          {
+            "id": "p8@example.test",
+            "name": "Person 8"
+          },
+          {
+            "id": "p9@example.test",
+            "name": "Person 9"
+          },
+          {
+            "id": "p10@example.test",
+            "name": "Person 10"
+          },
+          {
+            "id": "p11@example.test",
+            "name": "Person 11"
+          },
+          {
+            "id": "p12@example.test",
+            "name": "Person 12"
+          },
+          {
+            "id": "p13@example.test",
+            "name": "Person 13"
+          },
+          {
+            "id": "p14@example.test",
+            "name": "Person 14"
+          },
+          {
+            "id": "p15@example.test",
+            "name": "Person 15"
+          },
+          {
+            "id": "p16@example.test",
+            "name": "Person 16"
+          },
+          {
+            "id": "p17@example.test",
+            "name": "Person 17"
+          },
+          {
+            "id": "p18@example.test",
+            "name": "Person 18"
+          },
+          {
+            "id": "p19@example.test",
+            "name": "Person 19"
+          },
+          {
+            "id": "p20@example.test",
+            "name": "Person 20"
+          }
+        ],
+        "omitted": []
+      },
+      {
+        "source": {
+          "type": "google_group",
+          "ref": "team@example.test",
+          "required": false
+        },
+        "members": [
+          {
+            "id": "p1@example.test",
+            "name": "Person 1"
+          },
+          {
+            "id": "p2@example.test",
+            "name": "Person 2"
+          },
+          {
+            "id": "p3@example.test",
+            "name": "Person 3"
+          },
+          {
+            "id": "p4@example.test",
+            "name": "Person 4"
+          },
+          {
+            "id": "p5@example.test",
+            "name": "Person 5"
+          },
+          {
+            "id": "p6@example.test",
+            "name": "Person 6"
+          },
+          {
+            "id": "p7@example.test",
+            "name": "Person 7"
+          },
+          {
+            "id": "extra@example.test",
+            "name": "Extra Person"
+          }
+        ],
+        "omitted": []
+      }
+    ],
+    "total": 21,
+    "requiredCount": 14,
+    "optionalCount": 7,
+    "overrides": [
+      {
+        "id": "p2@example.test",
+        "required": true,
+        "weight": 10
+      },
+      {
+        "id": "p20@example.test",
+        "required": true
+      }
+    ]
+  },
+  "candidates": [
+    {
+      "start": "2030-01-07T14:15:00Z",
+      "end": "2030-01-07T15:15:00Z",
+      "score": 100,
+      "availableWeight": 30,
+      "totalWeight": 30,
+      "availableCount": 21,
+      "attendance": 21,
+      "requiredConflicts": [],
+      "participants": [
+        {
+          "participantId": "p1@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p2@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p3@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p4@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p5@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p6@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p7@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p8@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p9@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p10@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p11@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p12@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p13@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p14@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p15@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p16@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p17@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p18@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p19@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "p20@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "extra@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        }
+      ]
+    }
+  ],
+  "blockedAlternatives": [],
+  "evaluatedCount": 477,
+  "validCount": 147,
+  "calendarsWithErrors": [],
+  "mode": "demo"
+}

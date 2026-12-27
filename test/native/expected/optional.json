@@ -1,0 +1,12 @@
+{
+  "code": "invalid_search",
+  "detail": "search requires at least one required participant",
+  "resolution": "Correct the indicated search rule",
+  "category": "input",
+  "issues": [
+    {
+      "path": ["participants"],
+      "message": "search requires at least one required participant"
+    }
+  ]
+}

@@ -1,0 +1,179 @@
+{
+  "timeZone": "UTC",
+  "audience": {
+    "request": {
+      "startDate": "2030-01-07",
+      "endDate": "2030-01-07",
+      "timeZone": "UTC",
+      "durationMinutes": 60,
+      "maxResults": 2,
+      "participants": [
+        {
+          "id": "early@example.test",
+          "workingHours": {
+            "start": "08:00",
+            "end": "10:00",
+            "days": [1]
+          }
+        },
+        {
+          "id": "late@example.test",
+          "workingHours": {
+            "start": "16:00",
+            "end": "18:00",
+            "days": [1]
+          }
+        }
+      ],
+      "stepMinutes": 15,
+      "bufferMinutes": 0,
+      "minAttendance": 1
+    },
+    "participants": [
+      {
+        "id": "early@example.test",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "08:00",
+          "end": "10:00",
+          "days": [1]
+        },
+        "calendarIds": ["early@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": []
+      },
+      {
+        "id": "late@example.test",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "16:00",
+          "end": "18:00",
+          "days": [1]
+        },
+        "calendarIds": ["late@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": []
+      }
+    ],
+    "sources": [],
+    "total": 2,
+    "requiredCount": 2,
+    "optionalCount": 0,
+    "overrides": []
+  },
+  "candidates": [],
+  "blockedAlternatives": [
+    {
+      "start": "2030-01-07T11:00:00Z",
+      "end": "2030-01-07T12:00:00Z",
+      "score": 50,
+      "availableWeight": 1,
+      "totalWeight": 2,
+      "availableCount": 1,
+      "attendance": 1,
+      "requiredConflicts": ["late@example.test"],
+      "participants": [
+        {
+          "participantId": "early@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T11:00:00Z",
+              "end": "2030-01-07T12:00:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T11:00:00Z",
+            "end": "2030-01-07T12:00:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T08:00:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T09:00:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "late@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": false,
+          "availableIntervals": [],
+          "availableMinutes": 0,
+          "longestAvailableMinutes": 0,
+          "longestAvailablePercentage": 0,
+          "state": "outside_hours",
+          "localStart": "2030-01-07T08:00:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T09:00:00-03:00[America/Santiago]",
+          "reason": "outside working hours"
+        }
+      ]
+    },
+    {
+      "start": "2030-01-07T11:15:00Z",
+      "end": "2030-01-07T12:15:00Z",
+      "score": 50,
+      "availableWeight": 1,
+      "totalWeight": 2,
+      "availableCount": 1,
+      "attendance": 1,
+      "requiredConflicts": ["late@example.test"],
+      "participants": [
+        {
+          "participantId": "early@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T11:15:00Z",
+              "end": "2030-01-07T12:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T11:15:00Z",
+            "end": "2030-01-07T12:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T08:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T09:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "late@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": false,
+          "availableIntervals": [],
+          "availableMinutes": 0,
+          "longestAvailableMinutes": 0,
+          "longestAvailablePercentage": 0,
+          "state": "outside_hours",
+          "localStart": "2030-01-07T08:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T09:15:00-03:00[America/Santiago]",
+          "reason": "outside working hours"
+        }
+      ]
+    }
+  ],
+  "evaluatedCount": 93,
+  "validCount": 0,
+  "calendarsWithErrors": [],
+  "mode": "demo"
+}
