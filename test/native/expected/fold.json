@@ -1,0 +1,97 @@
+{
+  "timeZone": "America/Santiago",
+  "audience": {
+    "request": {
+      "startDate": "2030-04-06",
+      "endDate": "2030-04-07",
+      "timeZone": "America/Santiago",
+      "durationMinutes": 90,
+      "stepMinutes": 17,
+      "maxResults": 2,
+      "participants": [
+        {
+          "attendanceRule": {
+            "type": "start",
+            "minutes": 30
+          },
+          "id": "night@example.test",
+          "workingHours": {
+            "start": "23:00",
+            "end": "23:55",
+            "days": [6]
+          }
+        }
+      ],
+      "bufferMinutes": 0,
+      "minAttendance": 1
+    },
+    "participants": [
+      {
+        "id": "night@example.test",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "23:00",
+          "end": "23:55",
+          "days": [6]
+        },
+        "calendarIds": ["night@example.test"],
+        "attendanceRule": {
+          "type": "start",
+          "minutes": 30
+        },
+        "memberships": []
+      }
+    ],
+    "sources": [],
+    "total": 1,
+    "requiredCount": 1,
+    "optionalCount": 0,
+    "overrides": []
+  },
+  "candidates": [
+    {
+      "start": "2030-04-07T02:14:00Z",
+      "end": "2030-04-07T03:44:00Z",
+      "score": 100,
+      "availableWeight": 1,
+      "totalWeight": 1,
+      "availableCount": 1,
+      "attendance": 1,
+      "requiredConflicts": [],
+      "participants": [
+        {
+          "participantId": "night@example.test",
+          "attendanceRule": {
+            "type": "start",
+            "minutes": 30
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-04-07T02:14:00Z",
+              "end": "2030-04-07T02:55:00Z"
+            }
+          ],
+          "availableMinutes": 41,
+          "longestAvailableMinutes": 41,
+          "longestAvailablePercentage": 45.55555555555556,
+          "attendanceInterval": {
+            "start": "2030-04-07T02:14:00Z",
+            "end": "2030-04-07T02:55:00Z"
+          },
+          "state": "outside_hours",
+          "localStart": "2030-04-06T23:14:00-03:00[America/Santiago]",
+          "localEnd": "2030-04-06T23:44:00-04:00[America/Santiago]",
+          "reason": "outside working hours"
+        }
+      ]
+    }
+  ],
+  "blockedAlternatives": [],
+  "evaluatedCount": 168,
+  "validCount": 1,
+  "calendarsWithErrors": [],
+  "mode": "demo"
+}

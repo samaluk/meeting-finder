@@ -1,0 +1,153 @@
+const { chromium } = require("playwright-core");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const fs = require("node:fs");
+const { spawn } = require("node:child_process");
+const server = spawn(
+  path.resolve(process.argv[2] || "dist/meeting-finder"),
+  ["serve", "--port", "0", "--demo", "--config", "test/native/requests/team.json"],
+  { env: { PATH: "/nonexistent", HOME: "/nonexistent" } },
+);
+(async () => {
+  const [chunk] = await require("node:events").once(server.stderr, "data");
+  const url = String(chunk).trim().split(" ").pop();
+  console.log(url);
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+  try {
+    for (const width of [1366, 390]) {
+      const page = await browser.newPage({
+        viewport: { width, height: 850 },
+        permissions: ["clipboard-read", "clipboard-write"],
+      });
+      const failures = [];
+      page.setDefaultTimeout(4000);
+      page.on("pageerror", (err) => {
+        failures.push(err);
+        console.error(err);
+      });
+      page.on("console", (msg) => {
+        if (msg.type() === "error") {
+          failures.push(msg.text());
+          console.error(msg.text());
+        }
+      });
+      await page.route("**/*", (route) =>
+        route
+          .request()
+          .url()
+          .startsWith(url + "/")
+          ? route.continue()
+          : route.abort(),
+      );
+      try {
+        await page.goto(url);
+        const action = (k) => page.locator('[data-action="' + k + '"]').first();
+        const rows = page.locator(".person");
+        await rows.first().waitFor();
+        assert.equal(await rows.count(), 21);
+        assert.equal(await page.locator(".option").count(), 0);
+        await action("search").click();
+        await page.locator(".option").first().waitFor();
+        assert.equal(await page.locator(".option[open]").count(), 0);
+        await page.locator(".option summary").first().click();
+        await action("copy").click();
+        const text = await page.evaluate(() => navigator.clipboard.readText());
+        assert.match(text, /Simulated proposal/);
+        assert.match(text, /America\/Santiago/);
+        await page.locator("#person-0 summary").click();
+        await action("calendars").press("End");
+        await page.keyboard.type(",");
+        assert.equal(await page.locator(".option").count(), 0);
+        assert.equal(await action("calendars").inputValue(), "p1@example.test,");
+        await page.keyboard.type("other@example.test");
+        await action("days").selectText();
+        await page.keyboard.type("1,3,5");
+        assert.equal(await action("days").inputValue(), "1,3,5");
+        const posted = page.waitForRequest(url + "/api/v1/search");
+        await action("search").click();
+        const participant = (await posted).postDataJSON().request.participants[0];
+        assert.deepEqual(participant.calendarIds, ["p1@example.test", "other@example.test"]);
+        assert.deepEqual(participant.workingHours.days, [1, 3, 5]);
+        await page.locator(".option").first().waitFor();
+        await page.locator("#person-0 summary").click();
+        await action("filter").fill("Person 20");
+        assert.equal(await rows.count(), 1);
+        await page.getByText("All optional", { exact: true }).click();
+        assert.equal(await page.locator(".option").count(), 0);
+        await action("filter").fill("");
+        assert.equal(await page.locator("[data-action=required]:checked").count(), 0);
+        await action("required").check();
+        await action("rule").selectOption("percentage");
+        await action("amount").fill("75");
+        await page.locator("#person-0 summary").click();
+        await action("start").fill("10:00");
+        await page.evaluate(() =>
+          navigator.clipboard.writeText("p1@example.test; pasted@example.test"),
+        );
+        await action("calendars").selectText();
+        await page.keyboard.press("Control+v");
+        await page.locator("#snapshot summary").click();
+        const pending = page.waitForEvent("download");
+        await action("download").click();
+        const snapshot = JSON.parse(fs.readFileSync(await (await pending).path()));
+        assert.equal(snapshot.participants.length, 21);
+        assert.equal(snapshot.sources, undefined);
+        assert.equal(snapshot.participants[0].attendanceRule.percent, 75);
+        assert.equal(snapshot.participants[0].workingHours.start, "10:00");
+        assert.deepEqual(snapshot.participants[0].workingHours.days, [1, 3, 5]);
+        assert.deepEqual(snapshot.participants[0].calendarIds, [
+          "p1@example.test",
+          "pasted@example.test",
+        ]);
+        const blocked = JSON.parse(fs.readFileSync("test/native/requests/blocked.json"));
+        blocked.participants[0].name = "Álex <img src=x>";
+        await action("snapshot").fill(JSON.stringify(blocked));
+        await action("import").click();
+        await page.waitForFunction(() => document.querySelectorAll(".person").length === 2);
+        await action("filter").fill("alex");
+        assert.equal(await rows.count(), 1);
+        assert.equal(await page.locator("img").count(), 0);
+        await action("search").click();
+        await page.locator(".option.blocked").first().waitFor();
+        assert.equal(await action("copy").count(), 0);
+        await action("example").click();
+        await page.waitForFunction(() => document.querySelectorAll(".person").length === 21);
+        const big = JSON.parse(fs.readFileSync("test/native/requests/team.json"));
+        delete big.sources;
+        delete big.overrides;
+        big.participants = Array.from({ length: 100 }, (_, i) => ({
+          id: "p" + i + "@example.test",
+          required: i < 3,
+        }));
+        big.maxResults = 12;
+        await action("snapshot").fill(JSON.stringify(big));
+        await action("import").click();
+        await page.waitForFunction(() => document.querySelectorAll(".person").length === 100);
+        await action("search").click();
+        await page.locator(".option").first().waitFor({ timeout: 10000 });
+        assert.equal(await page.locator(".option").count(), 12);
+        await action("filter").click();
+        await page.keyboard.type("p98");
+        assert.equal(await rows.count(), 1);
+        assert.equal(await action("filter").inputValue(), "p98");
+        assert.deepEqual(failures, []);
+        console.log(
+          "passed",
+          width,
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        );
+      } catch (e) {
+        console.log((await page.locator("body").innerText()).slice(0, 1300));
+        throw e;
+      }
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+})()
+  .finally(() => server.kill())
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  });

@@ -1,0 +1,15 @@
+{
+  "startDate": "2030-04-06",
+  "endDate": "2030-04-07",
+  "timeZone": "America/Santiago",
+  "durationMinutes": 90,
+  "stepMinutes": 17,
+  "maxResults": 2,
+  "participants": [
+    {
+      "id": "night@example.test",
+      "workingHours": { "days": [6], "start": "23:00", "end": "23:55" },
+      "attendanceRule": { "type": "start", "minutes": 30 }
+    }
+  ]
+}

@@ -1,0 +1,127 @@
+namespace finder
+
+@derive(std.Json)
+struct Page {
+    model: Model,
+    result: Option<SearchResult>,
+    rows: str,
+    summary: str,
+    candidates: str,
+}
+
+fn rule_options(rule: meetings.Rule) -> str {
+    let selected: u64 = match rule {
+        .Full => 0, .Start { .. } => 1, .End { .. } => 2, .Percentage { .. } => 3,
+    }
+    let values = ["full", "start", "end", "percentage"]
+    let labels = ["Whole meeting", "First 15 min", "Last 15 min", "50% continuous"]
+    let html = ""
+    for i in 0..4 {
+        let attr = if selected == i { " selected" } else { "" }
+        html.push("<option value='${values[i]}'$attr>${labels[i]}</option>")
+    }
+    html
+}
+
+fn hhmm(seconds: i64) -> str {
+    "${digits(seconds / 3600 % 24)}:${digits(seconds / 60 % 60)}"
+}
+
+fn slots(person: Example, day: i64, selected: Option<Candidate>) -> str {
+    let html = ""
+    for i in 0..12 {
+        let start = day + 13 * 3600 + i.to_i64() * 900
+        let end = start + 900
+        let state = if person.unknown { "unknown" }
+            else if person.busy.any({ b => b.start < end && b.end > start }) { "busy" }
+            else { "free" }
+        let active = false
+        let style = "slot"
+        if selected is .Some(c) {
+            let from = "${iso(start)}Z"
+            let to = "${iso(end)}Z"
+            active = from < c.interval.end && to > c.interval.start
+            if from == c.interval.start { style = "slot meeting-start" }
+            if to == c.interval.end { style = "slot meeting-end" }
+        }
+        html.push("<span class='$style' data-slot='$i' data-state='$state' data-window='$active'></span>")
+    }
+    html
+}
+
+fn biography(person: Example) -> str {
+    if person.unknown { return "Calendar unknown throughout 13:00–16:00 UTC." }
+    if person.busy.is_empty() { return "Calendar 13:00–16:00 UTC. Free throughout." }
+    let times = ["${hhmm(b.start)}–${hhmm(b.end)}" for b in person.busy]
+    "Calendar 13:00–16:00 UTC. Busy ${std.text.join(times, ", ")}. Free otherwise."
+}
+
+fn row(person: Example, i: u64, setting: Setting, day: i64, selected: Option<Candidate>) -> str {
+    let checked = if setting.required { " checked" } else { "" }
+    let name = person.name
+    let met = false
+    let explanation = "No interval satisfies a participant rule."
+    if selected is .Some(c) {
+        let o = c.participants[i]
+        met = o.rule_satisfied
+        let status = if met { "Rule met" } else { "Rule not met" }
+        let conflict = if o.state is .Busy { " · known conflict" } else { "" }
+        explanation = "$status · longest free block ${o.longest_available_minutes.to_i64()} min$conflict"
+    }
+    if person.unknown { explanation = "Calendar unknown, never counted" }
+    let html = "<article class='person-row' data-person='$i'><div class='person-policy'><div class='person-name'>"
+    html.push("<label><input type='checkbox' data-required='$i' aria-label='$name is required'$checked><strong>$name</strong></label>")
+    html.push("<label class='weight'><span aria-hidden='true'>Weight</span><span class='sr-only'>$name’s weight</span>")
+    html.push("<input type='number' min='1' max='10' step='1' data-weight='$i' value='${setting.weight}'></label></div>")
+    html.push("<label class='rule-select'><span class='sr-only'>$name’s attendance rule</span>")
+    html.push("<select data-rule='$i'>${rule_options(setting.rule)}</select></label></div>")
+    html.push("<div class='person-evidence'><p class='sr-only calendar-description'>${biography(person)}</p>")
+    html.push("<div class='slots' aria-hidden='true'>${slots(person, day, selected)}</div>")
+    html.push("<p class='observation' data-satisfied='$met' data-unknown='${person.unknown}'>$explanation</p></div></article>")
+    html
+}
+
+fn verdict(c: Candidate, valid: bool, errors: u64) -> str {
+    let label = if valid { "A time that works" } else { "Blocked alternative" }
+    let tenths = (c.score * 10.0 + 0.5).to_i64()
+    let score = if tenths % 10 == 0 { "${tenths / 10}" } else { "${tenths / 10}.${tenths % 10}" }
+    let html = "<p class='score'>${c.available_weight}<span> / ${c.total_weight}</span></p>"
+    html.push("<p class='coverage'>$score% weighted coverage</p><p class='decision' data-valid='$valid'>$label</p>")
+    html.push("<dl><div><dt>Attendance rules met</dt><dd>${c.attendance} / ${c.participants.len()}</dd></div>")
+    html.push("<div><dt>Required conflicts</dt><dd>${c.required_conflicts.len()}</dd></div>")
+    html.push("<div><dt>Calendar unknown</dt><dd>$errors</dd></div></dl>")
+    html
+}
+
+fn page(model: Model, people: Vec<Example>, day: i64, result: Option<SearchResult>) -> Page {
+    let summary = "<p class='decision' data-valid='false'>Choose at least one required person</p>"
+    let candidates = ""
+    let selected: Option<Candidate> = .None
+    if result is .Some(r) {
+        let valid = !r.candidates.is_empty()
+        let options = if valid { r.candidates.clone() } else { r.blocked_alternatives.clone() }
+        let heading = if valid { "Ranked options" } else { "Blocked, review only" }
+        candidates.push("<p class='eyebrow'>$heading</p>")
+        summary = "<p class='decision' data-valid='false'>No matching intervals</p><p>Change who is required or an attendance rule</p>"
+        for i in 0..options.len() {
+            let c = options[i]
+            let pressed = i == model.selected
+            let label = "${c.interval.start[11..16]}–${c.interval.end[11..16]}"
+            let score = (c.score + 0.5).to_i64()
+            candidates.push("<button data-candidate='$i' aria-pressed='$pressed'><span>$label</span><span>$score%</span></button>")
+            if pressed {
+                selected = .Some(c.clone())
+                summary = verdict(c, valid, r.calendars_with_errors.len())
+            }
+        }
+        if !valid && selected is .Some(c) {
+            let conflicts: Vec<str> = []
+            for p in people { if c.required_conflicts.contains(p.id()) { conflicts.push(p.name.clone()) } }
+            let names = std.text.join(conflicts, ", ")
+            candidates.push("<p class='blocked-note'>Required conflicts: <span id='conflicts'>$names</span>. This is not a valid proposal.</p>")
+        }
+    }
+    let rows = ""
+    for i in 0..people.len() { rows.push(row(people[i], i, model.settings[i], day, selected)) }
+    Page { model: model.clone(), result: result.clone(), rows, summary, candidates }
+}

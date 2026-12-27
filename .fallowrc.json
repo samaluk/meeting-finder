@@ -2,7 +2,13 @@
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/v3.45.0/schema.json",
   "minimumVersion": "3.45.0",
   "failOnParseError": true,
-  "entry": ["site/index.html"],
+  "entry": [
+    "site/index.html",
+    "web/editor.html",
+    "web/assets/host.js",
+    "test/native/*.mjs",
+    "test/native/*.cjs"
+  ],
   "rulePacks": [".fallow-policy.json"],
   "rules": {
     "boundary-violation": "error",
@@ -18,125 +24,8 @@
     },
     "zones": [
       {
-        "name": "domain",
-        "patterns": ["src/domain/**"]
-      },
-      {
-        "name": "values",
-        "patterns": ["src/errors.ts", "src/mode.ts"]
-      },
-      {
-        "name": "ports",
-        "patterns": ["src/providers.ts"]
-      },
-      {
-        "name": "application",
-        "patterns": ["src/audience.ts", "src/meeting-finder.ts", "src/request-decoding.ts"]
-      },
-      {
-        "name": "defaults",
-        "patterns": ["src/defaults.ts"]
-      },
-      {
-        "name": "search-rules",
-        "patterns": ["src/search/schedule.ts", "src/search/explanations.ts"]
-      },
-      {
-        "name": "search-internal",
-        "patterns": ["src/search/**"]
-      },
-      {
-        "name": "search",
-        "patterns": ["src/search.ts"]
-      },
-      {
-        "name": "gws-internal",
-        "patterns": ["src/adapters/gws/**"]
-      },
-      {
-        "name": "gws",
-        "patterns": ["src/adapters/gws.ts"]
-      },
-      {
-        "name": "providers",
-        "patterns": [
-          "src/adapters/demo.ts",
-          "src/adapters/gws-process.ts",
-          "src/provider-config.ts",
-          "src/adapters/gws-diagnostics.ts"
-        ]
-      },
-      {
-        "name": "streams",
-        "patterns": ["src/bounded-stream.ts"]
-      },
-      {
-        "name": "http-internal",
-        "patterns": ["src/http/**"]
-      },
-      {
-        "name": "http",
-        "patterns": ["src/http.ts"]
-      },
-      {
-        "name": "http-options",
-        "patterns": ["src/http-options.ts"]
-      },
-      {
-        "name": "cli-internal",
-        "patterns": ["src/cli/**"]
-      },
-      {
-        "name": "cli",
-        "patterns": ["src/cli.ts", "src/cli-output.ts"]
-      },
-      {
-        "name": "transport-contract",
-        "patterns": ["src/api.ts", "src/discovery.ts", "src/json-input.ts"]
-      },
-      {
-        "name": "composition",
-        "patterns": ["src/layers.ts", "src/observability.ts"]
-      },
-      {
-        "name": "runtime",
-        "patterns": ["src/main.ts"]
-      },
-      {
-        "name": "contracts",
-        "patterns": ["src/contracts.ts"]
-      },
-      {
-        "name": "browser-values",
-        "patterns": ["web/model.ts", "web/requests.ts", "web/presentation.ts"]
-      },
-      {
-        "name": "browser-update-internal",
-        "patterns": ["web/app/**"]
-      },
-      {
-        "name": "browser-update",
-        "patterns": ["web/app.ts"]
-      },
-      {
-        "name": "browser-commands",
-        "patterns": ["web/commands.ts"]
-      },
-      {
-        "name": "view-internal",
-        "patterns": ["web/view/**"]
-      },
-      {
-        "name": "view",
-        "patterns": ["web/view.ts"]
-      },
-      {
-        "name": "browser-component",
-        "patterns": ["web/component.ts"]
-      },
-      {
-        "name": "browser-entry",
-        "patterns": ["web/entry.ts", "web/index.html", "web/style.css"]
+        "name": "editor",
+        "patterns": ["web/**"]
       },
       {
         "name": "tests",
@@ -148,7 +37,7 @@
       },
       {
         "name": "site-simulation",
-        "patterns": ["site/simulation.ts"]
+        "patterns": ["site/simulation.ts", "site/wasm.generated.js"]
       },
       {
         "name": "site",
@@ -157,176 +46,12 @@
     ],
     "rules": [
       {
-        "from": "domain",
+        "from": "editor",
         "allow": []
-      },
-      {
-        "from": "values",
-        "allow": []
-      },
-      {
-        "from": "ports",
-        "allow": ["domain", "values"]
-      },
-      {
-        "from": "application",
-        "allow": ["domain", "values", "ports", "defaults", "search"]
-      },
-      {
-        "from": "defaults",
-        "allow": ["domain"]
-      },
-      {
-        "from": "search-rules",
-        "allow": [],
-        "allowTypeOnly": ["domain", "search-internal"]
-      },
-      {
-        "from": "search-internal",
-        "allow": ["domain", "values", "search-rules"],
-        "allowTypeOnly": ["ports"]
-      },
-      {
-        "from": "search",
-        "allow": ["domain", "values", "ports", "search-internal", "search-rules"]
-      },
-      {
-        "from": "gws-internal",
-        "allow": ["domain", "values", "ports", "providers"]
-      },
-      {
-        "from": "gws",
-        "allow": ["domain", "values", "ports", "providers", "gws-internal"]
-      },
-      {
-        "from": "providers",
-        "allow": ["domain", "values", "ports", "streams"]
-      },
-      {
-        "from": "streams",
-        "allow": []
-      },
-      {
-        "from": "http-internal",
-        "allow": [
-          "domain",
-          "values",
-          "ports",
-          "application",
-          "defaults",
-          "composition",
-          "http-options",
-          "transport-contract",
-          "streams"
-        ]
-      },
-      {
-        "from": "http",
-        "allow": ["domain", "values", "ports", "http-options", "http-internal"]
-      },
-      {
-        "from": "http-options",
-        "allow": ["domain", "values", "ports"]
-      },
-      {
-        "from": "cli-internal",
-        "allow": ["domain", "values", "ports", "defaults", "transport-contract", "streams"]
-      },
-      {
-        "from": "cli",
-        "allow": [
-          "domain",
-          "values",
-          "ports",
-          "application",
-          "defaults",
-          "composition",
-          "http",
-          "http-options",
-          "transport-contract",
-          "cli-internal"
-        ]
-      },
-      {
-        "from": "transport-contract",
-        "allow": ["domain", "values", "streams"]
-      },
-      {
-        "from": "composition",
-        "allow": ["domain", "values", "ports", "providers", "gws"]
-      },
-      {
-        "from": "runtime",
-        "allow": ["cli", "composition"]
-      },
-      {
-        "from": "contracts",
-        "allow": ["domain"]
-      },
-      {
-        "from": "browser-values",
-        "allow": ["domain", "values"]
-      },
-      {
-        "from": "browser-update",
-        "allow": [
-          "domain",
-          "values",
-          "defaults",
-          "browser-values",
-          "browser-commands",
-          "browser-update-internal"
-        ]
-      },
-      {
-        "from": "browser-update-internal",
-        "allow": ["domain", "values", "browser-values", "browser-commands"]
-      },
-      {
-        "from": "browser-commands",
-        "allow": ["domain", "values", "transport-contract", "browser-values"]
-      },
-      {
-        "from": "view-internal",
-        "allow": ["domain", "values", "browser-values"]
-      },
-      {
-        "from": "view",
-        "allow": ["browser-values", "view-internal"]
-      },
-      {
-        "from": "browser-component",
-        "allow": ["browser-values", "browser-update", "view"]
-      },
-      {
-        "from": "browser-entry",
-        "allow": ["browser-component"]
       },
       {
         "from": "tests",
-        "allow": [
-          "domain",
-          "values",
-          "ports",
-          "application",
-          "defaults",
-          "search",
-          "gws",
-          "providers",
-          "streams",
-          "http",
-          "http-options",
-          "cli",
-          "transport-contract",
-          "composition",
-          "contracts",
-          "browser-values",
-          "browser-update",
-          "browser-component",
-          "browser-commands",
-          "view",
-          "site-simulation"
-        ]
+        "allow": ["site-simulation", "editor"]
       },
       {
         "from": "tooling",
@@ -334,12 +59,11 @@
       },
       {
         "from": "site-simulation",
-        "allow": ["domain", "application", "ports"]
+        "allow": []
       },
       {
         "from": "site",
-        "allow": ["site-simulation"],
-        "allowTypeOnly": ["domain"]
+        "allow": ["site-simulation"]
       }
     ]
   }

@@ -2,7 +2,7 @@
 
 Status: implemented F01–F10 baseline. The capabilities and constraints below are derived from the Spanish functional specification that accompanied the Effect v4 rewrite of the original proof of concept; this English document is the project source for the rebuild. Repository checks run through `hk check --all`. Publication remains a separate step.
 
-The baseline uses TypeScript 7.0.2, Effect 4.1.6, Bun 1.4.2, Effect UI, `gws`, a local web application, CLI, and local HTTP API. Domain behavior in this document is independent of implementation details.
+The native Blood application provides the CLI and local HTTP API. The local editor and static demo use Blood WebAssembly. Google Workspace reads go through the existing `gws` login. [ADR 0008](docs/adr/0008-native-application.md) records the change from the earlier Effect and Bun implementation.
 
 ## 1. Problem and outcome
 
@@ -184,13 +184,13 @@ This scenario uses a controlled directory and does not require real Google ident
 These constraints are part of the current baseline. Implementation details may evolve without weakening these requirements.
 
 - Domain and application rules do not depend on CLI, HTTP, Bun, or `gws`; adding a protocol does not duplicate meeting rules.
-- Effect v4 contracts use Schema, errors are typed, services use Context and Layer, the runtime is at entry points, Clock controls application time, and Scope manages server/process resources.
+- Typed Blood JSON records and `FinderError` values define the application boundaries. Services and layers supply dependencies, Clock supplies time, and entry points scope server and process resources.
 - Cancellation releases resources. Closing the server or cancelling a request interrupts associated work, including work after HTTP disconnect.
 - Inputs are limited to 128 KiB, with at most 20 sources and 100 overrides. Provider output is limited to 10 MiB per stream and 100 pages per listing; limits that prevent completion are errors.
 - Availability queries use batches of at most 50 calendars and at most two simultaneous batches. Provider process timeout defaults to 60 seconds and is configurable with `MEETING_FINDER_GWS_TIMEOUT_MS`.
 - The local server binds to `127.0.0.1`, validates Host and Origin, offers no CORS, and has no public authentication flow. An explicit `serve --proxy-origin` HTTPS origin permits access through a private reverse proxy such as Tailscale Serve while retaining the loopback binding and exact origin checks.
 - Authentication is reused from `gws`. The web does not request credentials, and availability is not stored. Local configuration files remain under the user's control.
-- Verification uses strict TypeScript, Effect diagnostics, `@effect/vitest`, controllable time, simulated services, and tests that never need real calendars. The live adapter is exercised with upstream-shaped fixtures and fake child processes; it is not tested with real credentials.
+- Verification uses Blood checks and tests, strict TypeScript for the static browser binding, controlled time, simulated services, and process and browser contracts that never need real calendars. The live adapter is exercised with upstream-shaped fixtures and fake child processes; it is not tested with real credentials.
 - Support for 100 people is a functional limit. No latency target or guarantee is currently defined; duration depends on directory access, permissions, and provider queries.
 
 ## 7. Deferred work and non-goals

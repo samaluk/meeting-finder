@@ -7,30 +7,14 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "strict": true,
+    "allowJs": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["bun", "vite-plus/test/globals"],
-    "plugins": [
-      {
-        "name": "@effect/language-service",
-        "diagnostics": true,
-        "diagnosticsName": true,
-        "ignoreEffectErrorsInTscExitCode": false,
-        "ignoreEffectWarningsInTscExitCode": false
-      }
-    ]
+    "types": []
   },
-  "include": [
-    "src/**/*.ts",
-    "test/**/*.ts",
-    "web/**/*.ts",
-    "docs/**/*.ts",
-    "vite.config.ts",
-    "site/**/*.ts",
-    "vite.site.config.ts"
-  ]
+  "include": ["site/**/*.ts", "vite*.ts"]
 }

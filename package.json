@@ -13,30 +13,19 @@
     "url": "https://github.com/samaluk/meeting-finder.git"
   },
   "bin": {
-    "meeting-finder": "src/main.ts"
+    "meeting-finder": "dist/meeting-finder"
   },
   "type": "module",
   "scripts": {
-    "start": "bun src/main.ts",
-    "dev": "vp run build && vp run start -- serve",
-    "build": "vp build",
+    "start": "./dist/meeting-finder",
+    "dev": "scripts/engine.sh native && ./dist/meeting-finder serve --demo",
+    "build": "scripts/engine.sh native",
     "build:site": "vp build --config vite.site.config.ts",
-    "test:bun": "bun node_modules/vite-plus/bin/vp test run",
-    "test:all": "vp build && vp build --config vite.site.config.ts && bun node_modules/vite-plus/bin/vp test run",
-    "lint:boundaries": "FALLOW_UPDATE_CHECK=off fallow architecture --fail-on-issues && FALLOW_UPDATE_CHECK=off fallow dead-code --unresolved-imports --fail-on-issues",
-    "effect:diagnostics": "effect-tsgo diagnostics --project tsconfig.json"
-  },
-  "dependencies": {
-    "@effect/platform-bun": "4.1.6",
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a",
-    "@js-temporal/polyfill": "0.5.1",
-    "effect": "4.1.6"
+    "test:all": "scripts/engine.sh check && vp run build:site",
+    "lint:boundaries": "FALLOW_UPDATE_CHECK=off fallow architecture --fail-on-issues && FALLOW_UPDATE_CHECK=off fallow dead-code --unresolved-imports --fail-on-issues"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.51.1",
-    "@effect/vitest": "4.1.6",
     "@interfere/landmines": "0.1.0",
-    "@types/bun": "1.4.2",
     "fallow": "3.45.0",
     "typescript": "7.0.2",
     "vite-plus": "1.9.0"

@@ -1,0 +1,16 @@
+{
+  "startDate": "2030-01-07",
+  "endDate": "2030-01-11",
+  "timeZone": "America/Santiago",
+  "durationMinutes": 60,
+  "maxResults": 1,
+  "bufferMinutes": 10,
+  "sources": [
+    { "type": "chat_space", "ref": "spaces/example", "required": true },
+    { "type": "google_group", "ref": "team@example.test", "required": false }
+  ],
+  "overrides": [
+    { "id": "p2@example.test", "required": true, "weight": 10 },
+    { "id": "p20@example.test", "required": true }
+  ]
+}

@@ -1,0 +1,142 @@
+namespace finder
+
+fn escaped(s: str) -> str {
+    let buf = http.HtmlBuf.new()
+    buf.text(s)
+    buf.finish().into_str()
+}
+
+fn checked(value: bool) -> str { if value { " checked" } else { "" } }
+fn disabled(value: bool) -> str { if value { " disabled" } else { "" } }
+
+fn input(label: str, key: str, value: str, kind: str = "text", i: u64 = 0) -> str {
+    "<label class='field'>$label<input data-action='$key' data-index='$i' type='$kind' value='${escaped(value)}'></label>"
+}
+
+fn choice(value: str, name: str, current: str) -> str {
+    let selected = if value == current { " selected" } else { "" }
+    "<option value='$value'$selected>$name</option>"
+}
+
+fn meeting_view(r: Request) -> str {
+    let html = "<section class='card rules'><div class='card-head'><h2>Meeting rules</h2></div><div class='form-grid'>"
+    html.push(input("Start date", "startDate", r.start_date.clone().unwrap_or(""), "date"))
+    html.push(input("End date", "endDate", r.end_date.clone().unwrap_or(""), "date"))
+    html.push(input("Time zone", "timeZone", r.time_zone.clone().unwrap_or(HOME_ZONE.clone())))
+    html.push(input("Duration (min)", "duration", "${r.duration_minutes.unwrap_or(60)}", "number"))
+    html.push(input("Buffer (min)", "buffer", "${r.buffer_minutes.unwrap_or(10)}", "number"))
+    html.push(input("Step (min)", "step", "${r.step_minutes.unwrap_or(15)}", "number"))
+    html.push(input("Min attendance", "minimum", "${r.min_attendance.unwrap_or(1)}", "number"))
+    html.push(input("Max options", "maxResults", "${r.max_results.unwrap_or(12)}", "number"))
+    html.push("</div></section>")
+    html
+}
+
+fn sources_view(m: Editor) -> str {
+    let html = "<div class='source-box'><div class='source-form'><select aria-label='Source type' data-action='kind'>"
+    html.push(choice("person", "Person", m.kind))
+    html.push(choice("emails", "Email list", m.kind))
+    html.push(choice("chat_space", "Chat space", m.kind))
+    html.push(choice("google_group", "Google Group", m.kind))
+    html.push(choice("contact_group", "Contacts label", m.kind))
+    html.push("</select><input class='source-ref' data-action='draft' aria-label='Source reference' placeholder='Email, link or source ID' value='${escaped(m.draft)}'>")
+    html.push("<label class='check'><input type='checkbox' data-action='sourceRequired'${checked(m.required)}> Required</label>")
+    html.push("<label class='inline-field'>Weight<input type='number' data-action='sourceWeight' min='1' max='100' value='${m.weight}'></label>")
+    html.push("<button class='button secondary small' data-action='addSource'>Add source</button></div>")
+    let sources = m.rules.sources.clone().unwrap_or([])
+    if !sources.is_empty() {
+        html.push("<div class='source-summary'><h3>Sources (${sources.len()})</h3><button class='text-button' data-action='clear'>Clear sources</button></div><div class='source-list'>")
+        for i in 0..sources.len() {
+            let source = sources[i]
+            let label = if source.required.unwrap_or(true) { "required" } else { "optional" }
+            html.push("<span class='chip $label'><span class='chip-type'>${escaped(source.kind)}</span><span class='chip-name'>${escaped(source.reference)} · $label · ${source.weight.unwrap_or(1)}</span><button class='chip-remove' data-action='removeSource' data-index='$i' aria-label='Remove source'>×</button></span>")
+        }
+        html.push("</div>")
+    }
+    let note = if m.dirty { "Resolve changes before searching." } else { "Resolving replaces manual edits." }
+    html.push("<div class='source-summary'><button class='button secondary small' data-action='resolve'${disabled(m.pending != "")}>Resolve audience</button><span class='meta'>$note</span></div></div>")
+    html
+}
+
+fn person_view(row: EditorPerson, i: u64) -> str {
+    let p = row.person
+    let id = escaped(p.id)
+    let html = "<div class='person'><input type='checkbox' data-action='required' data-index='$i' aria-label='Required $id'${checked(p.required)}><div class='person-who'>"
+    if p.name is .Some(name) { html.push("<span class='person-name'>${escaped(name)}</span>") }
+    html.push("<span class='person-id' title='$id'>$id</span></div><div class='person-rule'><select data-action='rule' data-index='$i' aria-label='Attendance rule for $id'>")
+    let (rule, amount) = match p.attendance_rule {
+        .Full => ("full", 0i64), .Start { minutes } => ("start", minutes),
+        .End { minutes } => ("end", minutes), .Percentage { percent } => ("percentage", percent),
+    }
+    html.push(choice("full", "Whole meeting", rule))
+    html.push(choice("start", "First minutes", rule))
+    html.push(choice("end", "Last minutes", rule))
+    html.push(choice("percentage", "Continuous %", rule))
+    html.push("</select>")
+    if rule != "full" {
+        let unit = if rule == "percentage" { "Continuous percentage" } else { "Minimum minutes" }
+        html.push("<input type='number' class='amount' data-action='amount' data-index='$i' min='1' aria-label='$unit for $id' value='$amount'>")
+    }
+    html.push("</div><input class='weight' data-action='weight' data-index='$i' type='number' min='1' max='100' value='${p.weight}' aria-label='Weight for $id'>")
+    html.push("<button class='chip-remove' data-action='remove' data-index='$i' aria-label='Remove $id'>×</button>")
+    html.push("<details class='working-rules' id='person-$i'><summary>Working hours &amp; calendars</summary><div class='working-grid'>")
+    html.push(input("Email or ID", "id", p.id, "text", i))
+    html.push(input("Time zone", "zone", p.time_zone, "text", i))
+    let h = p.working_hours
+    let days = ["$day" for day in h.days]
+    html.push(input("Days (Mon 1 – Sun 7)", "days", row.days.clone().unwrap_or(std.text.join(days, ", ")), "text", i))
+    html.push(input("Blocking calendars", "calendars", row.calendars.clone().unwrap_or(std.text.join(p.calendar_ids, ", ")), "text", i))
+    html.push(input("Start", "start", h.start, "time", i))
+    html.push(input("End", "end", h.end, "time", i))
+    html.push(input("Break start", "breakStart", h.break_start.clone().unwrap_or(""), "time", i))
+    html.push(input("Break end", "breakEnd", h.break_end.clone().unwrap_or(""), "time", i))
+    html.push("</div></details></div>")
+    html
+}
+
+fn filter_key(s: str) -> str {
+    let key = ""
+    for c: u32 in s.lower().chars() {
+        if c >= 768 && c <= 879 { continue }
+        key.push_scalar(unaccent(c))
+    }
+    key
+}
+
+fn people_view(m: Editor) -> str {
+    let count: u64 = 0
+    for row in m.people { if row.person.required { count += 1 } }
+    let total = m.people.len()
+    let html = "<section class='card audience'><div class='card-head'><div><h2>Audience · $total</h2><p class='meta'>$count required · ${total-count} optional</p></div><button class='button secondary small' data-action='add'${disabled(total >= 100)}>Add person</button></div>"
+    html.push(sources_view(m))
+    html.push("<div class='audience-tools'><input data-action='filter' aria-label='Filter people' placeholder='Filter by name or email' value='${escaped(m.filter)}'><button class='button ghost small' data-action='all' value='false'>All optional</button><button class='button ghost small' data-action='all' value='true'>All required</button></div>")
+    html.push("<div class='people'><div class='people-head'><span>Required</span><span>Person</span><span>Attendance</span><span>Weight</span></div>")
+    let query = filter_key(m.filter)
+    let shown: u64 = 0
+    for i in 0..total {
+        let p = m.people[i].person
+        if query != "" && !filter_key(p.id).contains(query) && !filter_key(p.name.clone().unwrap_or("")).contains(query) { continue }
+        html.push(person_view(m.people[i], i))
+        shown += 1
+    }
+    if shown == 0 { html.push("<p class='no-match'>No people to show.</p>") }
+    html.push("</div><details class='snapshot-tools' id='snapshot'><summary>Participant snapshot · JSON</summary><textarea data-action='snapshot' aria-label='Participant snapshot'>${escaped(m.snapshot)}</textarea><div class='snapshot-actions'><button class='button secondary small' data-action='import'>Import JSON</button><button class='button secondary small' data-action='download'${disabled(total == 0 || m.dirty)}>Download JSON</button></div></details></section>")
+    html
+}
+
+fn editor_view(m: Editor) -> str {
+    let mode = if m.mode == "demo" { "Demo · simulated" } else { "Live · read only" }
+    let html = "<header class='topbar'><div class='brand'><span class='mark'>M</span>Meeting Finder</div><button class='mode ${escaped(m.mode)}' data-action='mode' title='Switch mode'>$mode</button></header>"
+    html.push("<main class='shell'><div class='page-head'><div><h1>Find a meeting time</h1><p class='page-lede'>Compare availability without sending invitations.</p></div><button class='button secondary' data-action='example'>View example</button></div>")
+    html.push(meeting_view(m.rules))
+    if m.message != "" { html.push("<p role='alert' class='notice error'>${escaped(m.message)}</p>") }
+    html.push("<div class='workspace'>")
+    html.push(people_view(m))
+    let label = if m.pending == "" { "Search" } else { "Loading…" }
+    html.push("<section class='card results'><div class='card-head'><div><h2>Meeting options</h2><p class='meta'>$mode</p></div><button class='button primary' data-action='search'${disabled(m.dirty || m.people.is_empty() || m.pending != "")}>$label</button></div>")
+    html.push("<div class='results-scroll' aria-live='polite'>")
+    if m.results != "" { html.push(m.results) }
+    else { html.push("<div class='empty'>Review the audience and search to compare times.</div>") }
+    html.push("</div></section></div></main>")
+    html
+}

@@ -1,0 +1,8 @@
+namespace landing
+
+@export("finder_site")
+pub fn render(request: [u8], mut response: [u8]) -> u64 {
+    finder.render_site(request, mut response)
+}
+
+pub fn root() -> u64 { 0 }

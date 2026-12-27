@@ -1,0 +1,70 @@
+namespace finder
+
+fn time_tag(value: str, zone: str, format: str = "both") -> str {
+    let raw = escaped(value)
+    "<time datetime='$raw' data-zone='${escaped(zone)}' data-format='$format'>$raw</time>"
+}
+
+fn observation_view(o: Observation, zone: str) -> str {
+    let label = match o.attendance_rule {
+        .Full => "Whole meeting", .Start { minutes } => "First $minutes minutes",
+        .End { minutes } => "Last $minutes minutes", .Percentage { percent } => "$percent% in one continuous block",
+    }
+    let met = if o.rule_satisfied { "met" } else { "not met" }
+    let state = match o.state {
+        .Free => "free for whole meeting", .Busy => "busy", .OutsideHours => "outside hours", .Unknown => "unknown",
+    }
+    let text = "$label, $met · $state"
+    if o.reason is .Some(reason) { text.push(" (${escaped(reason)})") }
+    text.push(". Longest block ${o.longest_available_minutes} min. Free portions")
+    if o.available_intervals.is_empty() { text.push(" · none confirmed") }
+    for span in o.available_intervals {
+        text.push(" · ${time_tag(span.start, zone)}–${time_tag(span.end, zone, "clock")}")
+    }
+    text
+}
+
+fn option_view(c: Candidate, r: SearchResult, mode: str, index: u64, valid: bool) -> str {
+    let zone = r.time_zone
+    let category = if valid { "valid" } else { "blocked" }
+    let open = if r.audience.total < 8 { " open" } else { "" }
+    let fit = if valid { "${c.available_count} of ${r.audience.total} meet rules" } else { "${c.required_conflicts.len()} required conflicts" }
+    let html = "<details class='option $category' id='option-$index'$open><summary><span class='day'>${time_tag(c.interval.start, zone, "day")}</span><span class='time'>${time_tag(c.interval.start, zone, "clock")} – ${time_tag(c.interval.end, zone, "clock")}</span><span class='fit'>$fit</span><span class='score'>${c.score}%</span></summary>"
+    html.push("<div class='option-body'><div class='option-meta'><span>Weight ${c.available_weight} of ${c.total_weight}</span>")
+    if valid { html.push("<button class='button secondary small' data-action='copy' data-index='$index'>Copy proposal</button>") }
+    html.push("</div><div id='proposal-$index' class='attendance'>")
+    let simulated = if mode == "demo" { "Simulated proposal · " } else { "" }
+    html.push("<span hidden>$simulated${time_tag(c.interval.start, zone)} – ${time_tag(c.interval.end, zone)} (${escaped(zone)})\nAttendance ${c.available_count}/${r.audience.total} · coverage ${c.score}%\n</span>")
+    for required in [true, false] {
+        let title = if required { "Required" } else { "Optional" }
+        let rows = ""
+        for i in 0..c.participants.len() {
+            if i >= r.audience.participants.len() || r.audience.participants[i].required != required { continue }
+            let o = c.participants[i]
+            rows.push("<li><span class='attendee-name'>${escaped(o.participant_id)} </span><span>${observation_view(o, zone)}\n</span></li>")
+        }
+        if rows != "" { html.push("<div><h4>$title\n</h4><ul class='attendees'>$rows</ul></div>") }
+    }
+    let conflicts = [escaped(o.participant_id) for o in c.participants if !o.rule_satisfied]
+    let names = if conflicts.is_empty() { "None" } else { std.text.join(conflicts, ", ") }
+    html.push("<span hidden>Conflicts: $names\nNo event, invitation, or message was sent.</span></div></div></details>")
+    html
+}
+
+fn results_view(r: SearchResult, mode: str) -> str {
+    let html = "<p class='meta'>${r.evaluated_count} evaluated · ${r.valid_count} valid · ${escaped(r.time_zone)}</p>"
+    for e in r.calendars_with_errors {
+        html.push("<p class='notice error'>${escaped(e.calendar_id)} · ${escaped(e.detail)}</p>")
+    }
+    let valid = !r.candidates.is_empty()
+    if !valid {
+        html.push("<h3>No valid meeting times</h3>")
+        if !r.blocked_alternatives.is_empty() { html.push("<h3>Blocked alternatives</h3>") }
+        else { html.push("<p>Check working hours, calendar access and the date range.</p>") }
+    }
+    html.push("<div class='options'>")
+    for i in 0..r.candidates.len() { html.push(option_view(r.candidates[i], r, mode, i, true)) }
+    for i in 0..r.blocked_alternatives.len() { html.push(option_view(r.blocked_alternatives[i], r, mode, i, false)) }
+    html.push("</div>")
+    html
+}

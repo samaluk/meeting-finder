@@ -1,0 +1,26 @@
+{
+  "name": "meeting-finder",
+  "version": "0.0.0",
+  "operations": ["init", "resolve", "search", "sources", "schema", "capabilities", "serve"],
+  "readOnly": true,
+  "attendanceRules": {
+    "types": ["full", "start", "end", "percentage"],
+    "percentage": "continuous",
+    "default": "full"
+  },
+  "modes": ["live", "demo"],
+  "limits": {
+    "audience": 100,
+    "sources": 20,
+    "overrides": 100,
+    "requestBytes": 131072
+  },
+  "discovery": [
+    "/schema.json",
+    "/openapi.json",
+    "/docs",
+    "/llms.txt",
+    "/.well-known/api-catalog",
+    "/.well-known/agent-skills/index.json"
+  ]
+}

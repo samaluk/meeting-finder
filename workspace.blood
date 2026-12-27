@@ -1,0 +1,8 @@
+Workspace {
+    members: ["src/search/engine/rules", "native", "browser/landing", "browser/editor"]
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+    ]
+}

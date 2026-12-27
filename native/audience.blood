@@ -1,0 +1,146 @@
+namespace finder
+
+@derive(std.Json)
+struct Member {
+    id: str,
+    @std.Json(omit_empty: true) name: Option<str> = .None,
+}
+
+@derive(std.Json)
+struct Expansion {
+    source: Source,
+    members: Vec<Member>,
+    omitted: Vec<std.json.Value>,
+}
+
+service Directory {
+    fn primary() -> str fails { FinderError };
+    fn expand(source: Source, aliases: Option<std.json.Value>) -> Expansion fails { FinderError };
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Person {
+    id: str,
+    @std.Json(omit_empty: true) name: Option<str>,
+    required: bool,
+    weight: i64,
+    time_zone: str,
+    working_hours: Hours,
+    calendar_ids: Vec<str>,
+    attendance_rule: meetings.Rule,
+    memberships: Vec<str>,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Audience {
+    request: Request,
+    participants: Vec<Person>,
+    sources: Vec<Expansion>,
+    total: u64,
+    required_count: u64,
+    optional_count: u64,
+    overrides: Vec<Policy>,
+}
+
+fn identity(raw: str) -> str needs { Directory } fails { FinderError } {
+    let id = raw.trim().lower()
+    if id == "primary" { Directory.primary()? } else { id }
+}
+
+fn calendars(raw: Vec<str>) -> Vec<str> needs { Directory } fails { FinderError } {
+    let ids: Vec<str> = []
+    for item in raw {
+        let trimmed = item.trim()
+        let id = if trimmed.contains("@") || trimmed.lower() == "primary" { identity(trimmed)? } else { trimmed }
+        if !ids.contains(id) { ids.push(id) }
+    }
+    ids
+}
+
+fn expand(source: Source, aliases: Option<std.json.Value>) -> Expansion needs { Directory } fails { FinderError } {
+    let names: Vec<str> = match source.kind {
+        "person" => [source.reference.clone()],
+        "emails" => source.reference.replace(",", " ").replace(";", " ").split_whitespace(),
+        "chat_space" | "google_group" | "contact_group" => return Directory.expand(source, aliases)?,
+        _ => fail invalid_request(),
+    }
+    let members: Vec<Member> = []
+    for name in names { members.push(Member { id: identity(name)? }) }
+    Expansion { source: source.clone(), members, omitted: [] }
+}
+
+fn ensure_person(mut people: Vec<Person>, id: str, defaults: Defaults) -> u64 fails { FinderError } {
+    if people.find_index({ p => p.id == id }) is .Some(i) { return i }
+    if people.len() >= 100 { fail audience_limit() }
+    people.push(Person {
+        id: id.clone(), name: .None, required: true, weight: 1,
+        time_zone: defaults.time_zone.clone().unwrap_or(HOME_ZONE.clone()),
+        working_hours: defaults.working_hours.clone().unwrap_or(Hours {
+            start: "09:00", end: "18:00", days: [1, 2, 3, 4, 5],
+        }),
+        calendar_ids: [id.clone()], attendance_rule: defaults.attendance_rule.unwrap_or(.Full), memberships: [],
+    })
+    people.len() - 1
+}
+
+fn audience_limit() -> FinderError {
+    invalid("Audience must contain between 1 and 100 people", "Adjust sources or participants")
+}
+
+fn apply_policy(mut person: Person, policy: Policy) {
+    if policy.required is .Some(value) { person.required = value }
+    if policy.weight is .Some(value) { person.weight = value }
+    if policy.attendance_rule is .Some(rule) { person.attendance_rule = rule }
+}
+
+fn resolve(request: Request) -> Audience needs { Directory } fails { FinderError } {
+    let defaults = request.participant_defaults.clone().unwrap_or(Defaults {})
+    let people: Vec<Person> = []
+    let sources: Vec<Expansion> = []
+    for source in request.sources.clone().unwrap_or([]) {
+        let result = expand(source, request.group_aliases)?
+        if result.members.is_empty() {
+            fail invalid("Source produced no members: ${source.reference}", "Choose a non-empty accessible source")
+        }
+        for member in result.members {
+            let i = ensure_person(mut people, member.id, defaults)?
+            people[i].required = source.required.unwrap_or(true)
+            people[i].weight = source.weight.unwrap_or(1)
+            if member.name.is_some() { people[i].name = member.name.clone() }
+            people[i].memberships.push(source.reference.clone())
+        }
+        sources.push(result)
+    }
+    let seen: Vec<str> = []
+    for explicit in request.participants.clone().unwrap_or([]) {
+        let id = identity(explicit.policy.id)?
+        if seen.contains(id) {
+            fail invalid("Duplicate explicit participant: ${explicit.policy.id}", "Remove the duplicate participant")
+        }
+        let i = ensure_person(mut people, id, defaults)?
+        seen.push(id)
+        apply_policy(mut people[i], explicit.policy)
+        if explicit.name.is_some() { people[i].name = explicit.name.clone() }
+        if explicit.working_hours is .Some(hours) { people[i].working_hours = hours.clone() }
+        if explicit.time_zone is .Some(zone) { people[i].time_zone = zone.clone() }
+        if explicit.calendar_ids is .Some(ids) { people[i].calendar_ids = calendars(ids)? }
+    }
+    let overrides = request.overrides.clone().unwrap_or([])
+    for policy in overrides {
+        let id = identity(policy.id)?
+        let .Some(i) = people.find_index({ p => p.id == id }) else {
+            fail invalid("Override does not match audience: ${policy.id}", "Use an existing participant id")
+        }
+        apply_policy(mut people[i], policy)
+    }
+    let total = people.len()
+    if total == 0 { fail audience_limit() }
+    let required_count: u64 = 0
+    for p in people { if p.required { required_count += 1 } }
+    Audience {
+        request: request.clone(), participants: people, sources, total, required_count,
+        optional_count: total - required_count, overrides,
+    }
+}

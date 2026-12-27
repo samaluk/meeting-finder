@@ -1,0 +1,125 @@
+{
+  "timeZone": "America/Santiago",
+  "audience": {
+    "request": {
+      "startDate": "2030-09-07",
+      "endDate": "2030-09-08",
+      "timeZone": "America/Santiago",
+      "durationMinutes": 60,
+      "stepMinutes": 17,
+      "maxResults": 2,
+      "participants": [
+        {
+          "id": "night@example.test",
+          "workingHours": {
+            "start": "00:15",
+            "end": "04:00",
+            "days": [7]
+          }
+        }
+      ],
+      "bufferMinutes": 0,
+      "minAttendance": 1
+    },
+    "participants": [
+      {
+        "id": "night@example.test",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "00:15",
+          "end": "04:00",
+          "days": [7]
+        },
+        "calendarIds": ["night@example.test"],
+        "attendanceRule": {
+          "type": "full"
+        },
+        "memberships": []
+      }
+    ],
+    "sources": [],
+    "total": 1,
+    "requiredCount": 1,
+    "optionalCount": 0,
+    "overrides": []
+  },
+  "candidates": [
+    {
+      "start": "2030-09-08T04:22:00Z",
+      "end": "2030-09-08T05:22:00Z",
+      "score": 100,
+      "availableWeight": 1,
+      "totalWeight": 1,
+      "availableCount": 1,
+      "attendance": 1,
+      "requiredConflicts": [],
+      "participants": [
+        {
+          "participantId": "night@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-09-08T04:22:00Z",
+              "end": "2030-09-08T05:22:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-09-08T04:22:00Z",
+            "end": "2030-09-08T05:22:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-09-08T01:22:00-03:00[America/Santiago]",
+          "localEnd": "2030-09-08T02:22:00-03:00[America/Santiago]"
+        }
+      ]
+    },
+    {
+      "start": "2030-09-08T05:30:00Z",
+      "end": "2030-09-08T06:30:00Z",
+      "score": 100,
+      "availableWeight": 1,
+      "totalWeight": 1,
+      "availableCount": 1,
+      "attendance": 1,
+      "requiredConflicts": [],
+      "participants": [
+        {
+          "participantId": "night@example.test",
+          "attendanceRule": {
+            "type": "full"
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-09-08T05:30:00Z",
+              "end": "2030-09-08T06:30:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-09-08T05:30:00Z",
+            "end": "2030-09-08T06:30:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-09-08T02:30:00-03:00[America/Santiago]",
+          "localEnd": "2030-09-08T03:30:00-03:00[America/Santiago]"
+        }
+      ]
+    }
+  ],
+  "blockedAlternatives": [],
+  "evaluatedCount": 163,
+  "validCount": 6,
+  "calendarsWithErrors": [],
+  "mode": "demo"
+}

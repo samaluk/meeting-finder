@@ -1,0 +1,22 @@
+{
+  "startDate": "2030-03-10",
+  "endDate": "2030-03-10",
+  "durationMinutes": 120,
+  "timeZone": "America/New_York",
+  "maxResults": 1,
+  "participantDefaults": {
+    "timeZone": "US/Eastern",
+    "workingHours": { "days": [7], "start": "01:00", "end": "04:00" }
+  },
+  "participants": [
+    { "id": "anchor@example.test" },
+    {
+      "id": "east@example.test",
+      "attendanceRule": { "type": "percentage", "percent": 50 },
+      "workingHours": { "days": [7], "start": "01:00", "end": "03:00" }
+    },
+    { "id": "west@example.test", "timeZone": "america/santiago", "required": false },
+    { "id": "south@example.test", "timeZone": "Asia/Calcutta", "required": false },
+    { "id": "offset@example.test", "timeZone": "+05:30", "required": false }
+  ]
+}

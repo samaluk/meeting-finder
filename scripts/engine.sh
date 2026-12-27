@@ -7,7 +7,7 @@ ENGINE="$ROOT/src/search/engine"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/meeting-finder/engine-toolchain"
 
 usage() {
-  printf 'Usage: %s build|check|test [blood test options]\n' "$0" >&2
+  printf 'Usage: %s build|site|native|install|check|test [blood test options]\n' "$0" >&2
   exit 1
 }
 
@@ -18,14 +18,36 @@ engine_mise() {
     MISE_TRUSTED_CONFIG_PATHS="$ENGINE/toolchain" MISE_LOCKED=1 mise -C "$ENGINE/toolchain" "$@"
 }
 
-build() {
-  BLOOD_CC="$WASI/bin/clang" BLOOD_WASM_LD="$WASI/bin/wasm-ld" "$BLOOD" build meetings.root \
-    --emit cdylib --opt z --target wasm32-unknown-unknown -o "$OUT/meetings.wasm" >&2
-  printf 'export const ENGINE_WASM_BASE64 =\n  "%s";\n' \
-    "$(base64 <"$OUT/meetings.wasm" | tr -d '\n')" >"$OUT/wasm.generated.ts"
+browser() (
+  cd "$ROOT/browser/$1"
+  # Blood 0.0.22 forces ThinLTO in release mode. Its output varies with object
+  # filenames. Optimize each module for size and strip linker metadata separately.
+  BLOOD_CC="$WASI/bin/clang" BLOOD_WASM_LD="$WASI/bin/wasm-ld" "$BLOOD" build "$1.root" \
+    --dev --opt z --lto off --emit cdylib --target wasm32-unknown-unknown -o "$OUT/$1.raw.wasm" >&2
+  "$WASI/bin/llvm-strip" --strip-all "$OUT/$1.raw.wasm" -o "$OUT/$1.wasm"
+  printf 'export const %s_WASM_BASE64 =\n  "%s";\n' "$2" \
+    "$(base64 <"$OUT/$1.wasm" | tr -d '\n')" >"$OUT/$1.generated.js"
+)
+
+browsers() {
+  browser landing SITE
+  browser editor EDITOR
 }
 
-case "${1:-}" in build | check | test) ;; *) usage ;; esac
+native() (
+  cd "$ROOT/native"
+  if [[ -z "${BLOOD_CC:-}" ]] && ! clang --version >/dev/null 2>&1 && [[ "$(uname)" == Linux ]]; then
+    host_clang="$(mise where conda:clang@23.1.7)/bin/clang"
+    lld="$(mise where conda:lld@23.1.7)"
+    export PATH="$lld/bin:$PATH"
+    printf '#!/bin/sh\nexec "%s" --no-default-config --sysroot=/ "$@"\n' "$host_clang" >"$OUT/clang"
+    chmod +x "$OUT/clang"
+    export BLOOD_CC="$OUT/clang"
+  fi
+  "$BLOOD" build finder.main -o "$1"
+)
+
+case "${1:-}" in build | site | native | install | check | test) ;; *) usage ;; esac
 
 STAMP_FILE="$CACHE/toolchain.stamp"
 LOCK_HASH="$(cksum "$ENGINE/toolchain/mise.toml" "$ENGINE/toolchain/mise.lock" | tr '\n' ' ')"
@@ -46,23 +68,46 @@ fi
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
+python3 "$ROOT/scripts/assets.py"
 cd "$ENGINE/rules"
-if [ ! -d ".blood/pkgs" ] || [ "package.lock" -nt ".blood/pkgs" ]; then
+if [ ! -d "$ROOT/.blood/pkgs" ] || [ "$ROOT/package.lock" -nt "$ROOT/.blood/pkgs" ]; then
   "$BLOOD" pkg fetch
-  touch ".blood/pkgs"
+  touch "$ROOT/.blood/pkgs"
 fi
 case "$1" in
-  build)
-    build
-    cp "$OUT/wasm.generated.ts" "$ENGINE/wasm.generated.ts"
+  site)
+    browsers
+    cp "$OUT/landing.generated.js" "$ROOT/site/wasm.generated.js"
+    cp "$OUT/editor.generated.js" "$ROOT/web/assets/editor.generated.js"
+    python3 "$ROOT/scripts/assets.py"
+    ;;
+  build | native | install)
+    mkdir -p "$ROOT/dist"
+    native "$ROOT/dist/meeting-finder"
+    if [[ "$1" == install ]]; then
+      destination="${PREFIX:-$HOME/.local}/bin"
+      mkdir -p "$destination"
+      install -m 755 "$ROOT/dist/meeting-finder" "$destination/meeting-finder"
+      printf 'Installed %s/meeting-finder\n' "$destination"
+    fi
     ;;
   check)
+    (cd "$ROOT/native" && "$BLOOD" check && "$BLOOD" lint)
     "$BLOOD" check
     "$BLOOD" lint
     "$BLOOD" test --engine vm
-    build
-    cmp "$OUT/wasm.generated.ts" "$ENGINE/wasm.generated.ts" || {
-      printf 'The committed engine does not match its sources. Run %s build.\n' "$0" >&2
+    native "$OUT/meeting-finder"
+    python3 "$ROOT/test/native/parity.py" "$OUT/meeting-finder"
+    python3 "$ROOT/test/native/http_contract.py" "$OUT/meeting-finder"
+    python3 "$ROOT/test/native/gws_contract.py" "$OUT/meeting-finder"
+    node "$ROOT/test/native/browser.mjs" "$OUT/meeting-finder"
+    browsers
+    cmp "$OUT/editor.generated.js" "$ROOT/web/assets/editor.generated.js" || {
+      printf 'The editor is stale. Run %s site.\n' "$0" >&2
+      exit 1
+    }
+    cmp "$OUT/landing.generated.js" "$ROOT/site/wasm.generated.js" || {
+      printf 'The static demo is stale. Run %s site.\n' "$0" >&2
       exit 1
     }
     ;;

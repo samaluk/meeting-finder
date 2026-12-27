@@ -1,0 +1,233 @@
+namespace finder
+
+fn property(obj: std.json.Value, key: str) -> Option<str> {
+    let value: Option<std.json.Value> = try { obj.get(key)? }
+    if value is .Some(.Str { value: s }) && s != "" { return .Some(s.clone()) }
+    .None
+}
+
+fn list_field(obj: std.json.Value, key: str, detail: str) -> Vec<std.json.Value> fails { FinderError } {
+    let .List { items } = nested(obj, key) else { fail bad_response(detail) }
+    [items.get(i).clone() for i in 0..items.len()]
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct ListingQuery {
+    page_size: u64 = 1000,
+    @std.Json(omit_empty: true) page_token: Option<str> = .None,
+    @std.Json(omit_empty: true) parent: Option<str> = .None,
+}
+
+fn pages(op: Read, parent: Option<str>) -> Vec<std.json.Value> needs { Gws } fails { FinderError } {
+    let (field_name, detail) = match op {
+        .Spaces => ("spaces", "gws Chat spaces response is malformed"),
+        .Contacts => ("contactGroups", "gws contact groups response is malformed"),
+        .Members => ("memberships", "gws Chat memberships response is malformed"),
+        _ => fail bad_response("Unsupported directory source kind"),
+    }
+    let query = ListingQuery { parent: parent.clone() }
+    let tokens: Vec<str> = []
+    let result: Vec<std.json.Value> = []
+    for _ in 0..100 {
+        let doc = Gws.read(op, std.json.encode<ListingQuery>(query), "")?
+        for item in list_field(doc, field_name, detail)? { result.push(item.clone()) }
+        let token = nested(doc, "nextPageToken")
+        if token is .Null { return result }
+        let .Str { value: key } = token else { fail bad_response("gws pagination token is malformed") }
+        if key == "" { fail bad_response("gws pagination token is malformed") }
+        if tokens.contains(key) { fail unavailable("gws pagination repeated a page token; source is incomplete") }
+        tokens.push(key.clone())
+        query.page_token = .Some(key.clone())
+    }
+    fail unavailable("gws pagination exceeded 100 pages; source is incomplete")
+}
+
+fn list_sources(kind: str) -> Vec<Listing> needs { Gws } fails { FinderError } {
+    let chat = kind == "chat_space"
+    let op: Read = if chat { .Spaces } else { .Contacts }
+    let sources: Vec<Listing> = []
+    for item in pages(op, .None)? {
+        let .Some(id) = property(item, if chat { "name" } else { "resourceName" }) else { continue }
+        let name = property(item, if chat { "displayName" } else { "name" })
+        sources.push(Listing { id, name, kind: kind.clone() })
+    }
+    sources
+}
+
+fn live_sources(name: str) -> Sources needs { Gws } fails { FinderError } {
+    let kind = source_kind(name)?
+    Sources { mode: "live", sources: list_sources(kind)?, kind }
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct PeopleQuery { resource_names: Vec<str>, person_fields: str = "emailAddresses,names" }
+
+fn primary_field(item: std.json.Value) -> bool {
+    nested(nested(item, "metadata"), "primary") is .Bool { value: true }
+}
+
+fn contact(person: std.json.Value) -> Member fails { FinderError } {
+    let addresses: Vec<str> = []
+    let primary: Vec<str> = []
+    let ambiguous = "Google identity has no unambiguous email"
+    for address in list_field(person, "emailAddresses", ambiguous)? {
+        if property(address, "value") is .Some(value) && value.trim() != "" {
+            addresses.push(value.trim().lower())
+            if primary_field(address) { primary.push(value.trim().lower()) }
+        }
+    }
+    let id = if primary.len() == 1 { primary[0].clone() }
+        else if addresses.len() == 1 { addresses[0].clone() }
+        else { fail bad_response(ambiguous) }
+    let name: Option<str> = .None
+    if nested(person, "names") is .List { items } {
+        for i in 0..items.len() {
+            let entry = items.get(i)
+            let preferred = primary_field(entry)
+            if name.is_none() || preferred { name = property(entry, "displayName") }
+            if preferred { break }
+        }
+    }
+    Member { id, name }
+}
+
+fn people_lookup(resources: Vec<str>, mut members: Vec<Member>) needs { Gws } fails { FinderError } {
+    let start: u64 = 0
+    while start < resources.len() {
+        let end = std.num.min(start + 50, resources.len())
+        let names: Vec<str> = []
+        for i in start..end {
+            let id = resources[i]
+            if id.starts_with("users/") { names.push("people/${id[6..id.len]}") }
+            else { names.push(id.clone()) }
+        }
+        let params = std.json.encode<PeopleQuery>(PeopleQuery { resource_names: names.clone() })
+        let result = Gws.read(.People, params, "")?
+        let batch = list_field(result, "responses", "gws People batch response is malformed")?
+        let incomplete = "Google People batch response was incomplete"
+        if batch.len() != names.len() { fail bad_response(incomplete) }
+        for response in batch {
+            let person = nested(response, "person")
+            if !(person is .Object { .. }) { fail bad_response("gws People response is malformed") }
+            let .Some(resource) = property(person, "resourceName") else { fail bad_response(incomplete) }
+            let .Some(i) = names.find_index({ id => id == resource }) else { fail bad_response(incomplete) }
+            names[i] = ""
+            members.push(contact(person)?)
+        }
+        start = end
+    }
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct ContactQuery {
+    resource_name: str,
+    max_members: u64 = 100,
+    group_fields: str = "name,memberCount",
+}
+
+fn contacts(reference: str) -> Vec<Member> needs { Gws } fails { FinderError } {
+    let resource = reference.clone()
+    if !reference.starts_with("contactGroups/") {
+        let matches: Vec<str> = []
+        for group in list_sources("contact_group")? {
+            if group.name is .Some(name) && name == reference { matches.push(group.id.clone()) }
+        }
+        if matches.is_empty() { fail bad_response("Contacts label was not found") }
+        if matches.len() != 1 { fail bad_response("Contacts label is ambiguous") }
+        resource = matches[0].clone()
+    }
+    let params = std.json.encode<ContactQuery>(ContactQuery { resource_name: resource })
+    let group = Gws.read(.ContactGroup, params, "")?
+    let incomplete = "Contacts group response is incomplete"
+    let ids: Vec<str> = []
+    for item in list_field(group, "memberResourceNames", incomplete)? {
+        let .Str { value } = item else { fail bad_response(incomplete) }
+        if value == "" || ids.len() == 100 { fail bad_response(incomplete) }
+        ids.push(value.clone())
+    }
+    let count: Option<std.json.Value> = try { group.get("memberCount")? }
+    if count is .Some(raw) {
+        let .Number { value } = raw else { fail bad_response(incomplete) }
+        if value.text != "${ids.len()}" { fail bad_response(incomplete) }
+    }
+    let members: Vec<Member> = []
+    people_lookup(ids, mut members)?
+    members
+}
+
+fn space_name(raw: str) -> str {
+    for segment in ["/room/", "/space/"] {
+        let part: Option<std.text.Pair> = try { raw.split_once(segment)? }
+        if part is .Some(pair) {
+            let id = pair.after.split("/")[0].split("?")[0].split("#")[0]
+            return "spaces/$id"
+        }
+    }
+    if raw.starts_with("spaces/") { raw.clone() } else { "spaces/$raw" }
+}
+
+fn chat(source: Source, aliases: Option<std.json.Value>) -> Expansion needs { Gws } fails { FinderError } {
+    let space = space_name(source.reference)
+    let members: Vec<Member> = []
+    let omitted: Vec<std.json.Value> = []
+    let groups: Vec<str> = []
+    let resources: Vec<str> = []
+    for item in pages(.Members, .Some(space.clone()))? {
+        if !(item is .Object { .. }) { fail bad_response("gws Chat membership is malformed") }
+        let member = nested(item, "member")
+        let group = nested(item, "groupMember")
+        let group_name = property(group, "name")
+        let name = property(member, "name").unwrap_or(group_name.clone().unwrap_or(""))
+        let state = property(item, "state").unwrap_or("").lower()
+        let kind = property(member, "type").unwrap_or(if group is .Object { .. } { "group" } else { "" }).lower()
+        if kind == "bot" || state != "joined" {
+            let skipped = std.json.object()
+            if name != "" { skipped.push("id", field(name)) }
+            skipped.push("reason", field(if kind == "bot" { "bot" } else { "pending invitation" }))
+            omitted.push(skipped.finish())
+        } else if kind == "group" {
+            let alias = property(aliases.clone().unwrap_or(.Null), group_name.unwrap_or(""))
+            let .Some(address) = alias else {
+                fail unavailable("Chat group in $space has no groupAliases relationship", "Declare the Chat group alias")
+            }
+            groups.push(address)
+        } else if name == "" { fail bad_response("Chat human member has no resource name") }
+        else if name.contains("@") {
+            let id = name.strip_prefix("users/") ?? name.clone()
+            members.push(Member { id: id.trim().lower() })
+        } else { resources.push(name) }
+    }
+    let expanded: Vec<Member> = []
+    for group in groups { for member in group_members(group)? { expanded.push(member.clone()) } }
+    people_lookup(resources, mut members)?
+    for member in expanded { members.push(member.clone()) }
+    Expansion { source: source.clone(), members, omitted }
+}
+
+layer GoogleDirectory: Directory needs { Gws } {
+    let active: std.sync.Shared<std.sync.Mutex<Option<str>>> = std.sync.Shared.new_mutex<Option<str>>(.None)
+
+    fn primary() -> str fails { FinderError } {
+        let cached = std.sync.Shared.with_mutex(active, { id => id.clone() })
+        if cached is .Some(id) { return id.clone() }
+        let doc = Gws.read(.Primary, r#"{"calendarId":"primary"}"#, "")?
+        let .Some(value) = property(doc, "id") else { fail bad_response("Primary calendar response had no id") }
+        let id = value.trim().lower()
+        if id == "" { fail bad_response("Primary calendar response had no id") }
+        std.sync.Shared.with_mutex(active, { mut slot => slot = .Some(id.clone()) })
+        id
+    }
+
+    fn expand(source: Source, aliases: Option<std.json.Value>) -> Expansion fails { FinderError } {
+        let members = match source.kind {
+            "chat_space" => return chat(source, aliases)?,
+            "contact_group" => contacts(source.reference)?,
+            "google_group" => group_members(source.reference)?,
+            _ => fail invalid_request(),
+        }
+        Expansion { source: source.clone(), members, omitted: [] }
+    }
+}

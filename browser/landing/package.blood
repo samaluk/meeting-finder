@@ -1,0 +1,6 @@
+Package {
+    name: "landing"
+    entry: "landing.root"
+    ffi: Ffi { symbols: ["finder_site"] }
+    deps: [Dep { name: "finder", source: .Path { path: "../../native" }, caps: [.Env, .Stdio, .Fs, .Clock, .Process, .Net, .Random, .Scheduler] }]
+}

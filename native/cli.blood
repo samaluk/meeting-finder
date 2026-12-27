@@ -1,0 +1,142 @@
+namespace finder
+
+const HELP: str = "meeting-finder — read-only meeting times\n\n  serve [--demo] [--port number] [--config file] [--proxy-origin https://host:port]\n  schema\n  capabilities\n  init [--demo]\n  sources spaces|contacts [--demo]\n  resolve [file|-] [--config file] [--demo]\n  search [file|-] [--config file] [--demo] [--text]\n\nSources: --person, --people, --space, --group, --contacts, --emails and --optional-*\nOverrides: --optional id[=weight], --required id[=weight]\nRules: --start-date, --end-date, --timezone, --duration, --step, --buffer, --min-attendance, --max-results"
+
+struct Flag { key: str, value: str }
+struct Arguments {
+    demo: bool = false,
+    text: bool = false,
+    path: str = "",
+    flags: Vec<Flag> = [],
+}
+
+fn arguments(args: Vec<str>) -> Arguments fails { FinderError } {
+    let parsed = Arguments {}
+    let i: u64 = 1
+    while i < args.len() {
+        let arg = args[i]
+        i += 1
+        if arg == "--demo" { parsed.demo = true; continue }
+        if arg == "--text" { parsed.text = true; continue }
+        if !arg.starts_with("--") {
+            if parsed.path != "" { fail invalid("Unexpected argument: $arg", "Run meeting-finder --help") }
+            parsed.path = arg.clone()
+            continue
+        }
+        let key = arg.clone()
+        let value = ""
+        let pair_opt: Option<std.text.Pair> = try { arg.split_once("=")? }
+        if pair_opt is .Some(pair) {
+            key = pair.before.clone()
+            value = pair.after.clone()
+        } else if i < args.len() && (!args[i].starts_with("-") || (key == "--config" && args[i] == "-")) {
+            value = args[i].clone()
+            i += 1
+        }
+        if value == "" { fail invalid("Missing value for $key", "Run meeting-finder --help") }
+        if key == "--config" { parsed.path = value }
+        else { parsed.flags.push(Flag { key, value }) }
+    }
+    parsed
+}
+
+fn initial(demo: bool) -> Request needs { std.sys.Clock, Zones } fails { FinderError } {
+    let day = local_day(Zones.lookup(HOME_ZONE)?, std.time.wall_ns() / SECOND)
+    let r = Request {
+        start_date: .Some(std.time.format_date(std.time.civil_from_days(day))),
+        end_date: .Some(std.time.format_date(std.time.civil_from_days(day + 6))),
+        time_zone: .Some(HOME_ZONE.clone()), duration_minutes: .Some(60),
+        step_minutes: .Some(15), buffer_minutes: .Some(10), min_attendance: .Some(1), max_results: .Some(12),
+    }
+    if demo {
+        example_sources(mut r)
+    } else {
+        r.participants = .Some([Explicit { policy: Policy { id: "primary", required: .Some(true), weight: .Some(5) } }])
+    }
+    r
+}
+
+fn number(raw: str) -> i64 fails { FinderError } {
+    try { raw.parse_i64()? } catch { _ => fail invalid_request() }
+}
+
+fn adjustment(raw: str, required: bool) -> Policy fails { FinderError } {
+    let parts = raw.split("=")
+    let weight: Option<i64> = .None
+    if parts.len() == 2 { weight = .Some(number(parts[1])?) }
+    if parts.len() > 2 || parts[0] == "" || !valid_weight(weight) {
+        fail invalid("Invalid participant override: $raw", "Use --required id[=1..100] or --optional id[=1..100]")
+    }
+    Policy { id: parts[0].clone(), required: .Some(required), weight }
+}
+
+fn configure(mut r: Request, flags: Vec<Flag>) fails { FinderError } {
+    let sources = r.sources.clone().unwrap_or([])
+    let changes = r.overrides.clone().unwrap_or([])
+    let kinds: Vec<str> = ["person", "chat_space", "google_group", "contact_group", "emails"]
+    let names: Vec<str> = ["person", "space", "group", "contacts", "emails"]
+    let added: Vec<str> = []
+    for required in [true, false] {
+        for i in 0..kinds.len() {
+            let primary = if required { "--${names[i]}" } else { "--optional-${names[i]}" }
+            for key in [primary.clone(), if primary == "--person" { "--people" } else { "" }] {
+                for flag in flags {
+                    if flag.key != key { continue }
+                    added.push(flag.key.clone())
+                    sources.push(Source { kind: kinds[i].clone(), reference: flag.value.clone(), required: .Some(required) })
+                }
+            }
+        }
+    }
+    for key in ["--optional", "--required"] {
+        for flag in flags {
+            if flag.key == key { changes.push(adjustment(flag.value, key == "--required")?) }
+        }
+    }
+    if !changes.is_empty() { r.overrides = .Some(changes) }
+    if !sources.is_empty() { r.sources = .Some(sources) }
+    for flag in flags {
+        let v = flag.value
+        match flag.key {
+            "--start-date" => r.start_date = .Some(v.clone()),
+            "--end-date" => r.end_date = .Some(v.clone()),
+            "--timezone" => r.time_zone = .Some(v.clone()),
+            "--duration" => r.duration_minutes = .Some(number(v)?),
+            "--step" => r.step_minutes = .Some(number(v)?),
+            "--buffer" => r.buffer_minutes = .Some(number(v)?),
+            "--min-attendance" => r.min_attendance = .Some(std.num.max<i64>(0, number(v)?).to_u64()),
+            "--max-results" => r.max_results = .Some(std.num.max<i64>(0, number(v)?).to_u64()),
+            "--optional" | "--required" => {},
+            _ => if !added.contains(flag.key) { fail invalid("Unknown option: ${flag.key}", "Run meeting-finder --help") },
+        }
+    }
+}
+
+fn text_result(result: SearchResult, demo: bool) -> str {
+    let lines: Vec<str> = []
+    if demo { lines.push("Simulated results (demo)") }
+    if result.candidates.is_empty() { lines.push("No valid candidates") }
+    for c in result.candidates {
+        lines.push("${c.interval.start} — ${c.interval.end} (${c.score}% rule coverage)")
+        for p in c.participants {
+            if p.attendance_rule is .Full { continue }
+            let rule = std.json.encode<meetings.Rule>(p.attendance_rule)
+            let status = if p.rule_satisfied { "met" } else { "not met" }
+            let parts = ["${span.start}–${span.end}" for span in p.available_intervals]
+            let portions = if parts.is_empty() { "none confirmed" } else { std.text.join(parts, ", ") }
+            lines.push("  ${p.participant_id}: $rule, $status; free portions: $portions")
+        }
+    }
+    std.text.join(lines, "\n")
+}
+
+fn example_sources(mut r: Request) {
+    r.sources = .Some([
+        Source { kind: "chat_space", reference: "spaces/example", required: .Some(true) },
+        Source { kind: "google_group", reference: "team@example.test", required: .Some(false) },
+    ])
+    r.overrides = .Some([
+        Policy { id: "p2@example.test", required: .Some(true), weight: .Some(10) },
+        Policy { id: "p20@example.test", required: .Some(true) },
+    ])
+}

@@ -1,0 +1,330 @@
+{
+  "timeZone": "America/Santiago",
+  "audience": {
+    "request": {
+      "startDate": "2030-01-07",
+      "endDate": "2030-01-07",
+      "timeZone": "America/Santiago",
+      "durationMinutes": 60,
+      "bufferMinutes": 10,
+      "maxResults": 3,
+      "sources": [
+        {
+          "type": "emails",
+          "ref": "Ada@example.test; Bea@example.test",
+          "required": false,
+          "weight": 3
+        }
+      ],
+      "participants": [
+        {
+          "attendanceRule": {
+            "type": "start",
+            "minutes": 20
+          },
+          "id": "ada@example.test",
+          "name": "Ada",
+          "workingHours": {
+            "start": "09:00",
+            "end": "14:00",
+            "days": [1],
+            "breakStart": "12:15",
+            "breakEnd": "13:00"
+          }
+        },
+        {
+          "attendanceRule": {
+            "type": "percentage",
+            "percent": 50
+          },
+          "id": "primary",
+          "timeZone": "America/New_York",
+          "calendarIds": ["primary", "shared@example.test"]
+        }
+      ],
+      "overrides": [
+        {
+          "id": "ada@example.test",
+          "required": true,
+          "weight": 5
+        },
+        {
+          "attendanceRule": {
+            "type": "end",
+            "minutes": 30
+          },
+          "id": "bea@example.test"
+        }
+      ],
+      "stepMinutes": 15,
+      "minAttendance": 1
+    },
+    "participants": [
+      {
+        "id": "ada@example.test",
+        "required": true,
+        "weight": 5,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "14:00",
+          "days": [1],
+          "breakStart": "12:15",
+          "breakEnd": "13:00"
+        },
+        "calendarIds": ["ada@example.test"],
+        "attendanceRule": {
+          "type": "start",
+          "minutes": 20
+        },
+        "memberships": ["Ada@example.test; Bea@example.test"],
+        "name": "Ada"
+      },
+      {
+        "id": "bea@example.test",
+        "required": false,
+        "weight": 3,
+        "timeZone": "America/Santiago",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["bea@example.test"],
+        "attendanceRule": {
+          "type": "end",
+          "minutes": 30
+        },
+        "memberships": ["Ada@example.test; Bea@example.test"]
+      },
+      {
+        "id": "organizer@example.test",
+        "required": true,
+        "weight": 1,
+        "timeZone": "America/New_York",
+        "workingHours": {
+          "start": "09:00",
+          "end": "18:00",
+          "days": [1, 2, 3, 4, 5]
+        },
+        "calendarIds": ["organizer@example.test", "shared@example.test"],
+        "attendanceRule": {
+          "type": "percentage",
+          "percent": 50
+        },
+        "memberships": []
+      }
+    ],
+    "sources": [
+      {
+        "source": {
+          "type": "emails",
+          "ref": "Ada@example.test; Bea@example.test",
+          "required": false,
+          "weight": 3
+        },
+        "members": [
+          {
+            "id": "ada@example.test"
+          },
+          {
+            "id": "bea@example.test"
+          }
+        ],
+        "omitted": []
+      }
+    ],
+    "total": 3,
+    "requiredCount": 2,
+    "optionalCount": 1,
+    "overrides": [
+      {
+        "id": "ada@example.test",
+        "required": true,
+        "weight": 5
+      },
+      {
+        "attendanceRule": {
+          "type": "end",
+          "minutes": 30
+        },
+        "id": "bea@example.test"
+      }
+    ]
+  },
+  "candidates": [
+    {
+      "start": "2030-01-07T14:15:00Z",
+      "end": "2030-01-07T15:15:00Z",
+      "score": 100,
+      "availableWeight": 9,
+      "totalWeight": 9,
+      "availableCount": 3,
+      "attendance": 3,
+      "requiredConflicts": [],
+      "participants": [
+        {
+          "participantId": "ada@example.test",
+          "attendanceRule": {
+            "type": "start",
+            "minutes": 20
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "bea@example.test",
+          "attendanceRule": {
+            "type": "end",
+            "minutes": 30
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:15:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T12:15:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "organizer@example.test",
+          "attendanceRule": {
+            "type": "percentage",
+            "percent": 50
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T14:15:00Z",
+              "end": "2030-01-07T15:15:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T14:15:00Z",
+            "end": "2030-01-07T15:15:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T09:15:00-05:00[America/New_York]",
+          "localEnd": "2030-01-07T10:15:00-05:00[America/New_York]"
+        }
+      ]
+    },
+    {
+      "start": "2030-01-07T16:00:00Z",
+      "end": "2030-01-07T17:00:00Z",
+      "score": 100,
+      "availableWeight": 9,
+      "totalWeight": 9,
+      "availableCount": 3,
+      "attendance": 3,
+      "requiredConflicts": [],
+      "participants": [
+        {
+          "participantId": "ada@example.test",
+          "attendanceRule": {
+            "type": "start",
+            "minutes": 20
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T16:00:00Z",
+              "end": "2030-01-07T17:00:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T16:00:00Z",
+            "end": "2030-01-07T17:00:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T13:00:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T14:00:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "bea@example.test",
+          "attendanceRule": {
+            "type": "end",
+            "minutes": 30
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T16:00:00Z",
+              "end": "2030-01-07T17:00:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T16:00:00Z",
+            "end": "2030-01-07T17:00:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T13:00:00-03:00[America/Santiago]",
+          "localEnd": "2030-01-07T14:00:00-03:00[America/Santiago]"
+        },
+        {
+          "participantId": "organizer@example.test",
+          "attendanceRule": {
+            "type": "percentage",
+            "percent": 50
+          },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            {
+              "start": "2030-01-07T16:00:00Z",
+              "end": "2030-01-07T17:00:00Z"
+            }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": {
+            "start": "2030-01-07T16:00:00Z",
+            "end": "2030-01-07T17:00:00Z"
+          },
+          "state": "free",
+          "localStart": "2030-01-07T11:00:00-05:00[America/New_York]",
+          "localEnd": "2030-01-07T12:00:00-05:00[America/New_York]"
+        }
+      ]
+    }
+  ],
+  "blockedAlternatives": [],
+  "evaluatedCount": 93,
+  "validCount": 6,
+  "calendarsWithErrors": [],
+  "mode": "demo"
+}

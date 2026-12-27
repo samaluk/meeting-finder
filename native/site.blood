@@ -1,0 +1,156 @@
+namespace finder
+
+const EXAMPLE_DATE: str = "2030-01-07"
+
+struct Example {
+    name: str,
+    weight: i64,
+    partial: meetings.Rule = .Full,
+    busy: Vec<Window> = [],
+    unknown: bool = false,
+}
+
+fn Example.id(person: Example) -> str { "${person.name.lower()}@example.test" }
+
+fn examples(day: i64) -> Vec<Example> {
+    let noon = day + 12 * 3600
+    let start = noon + 3600
+    let end = noon + 4 * 3600
+    [
+        Example { name: "Alex", weight: 3 },
+        Example { name: "Blair", weight: 3, busy: [Window { start: start + 75 * 60, end }] },
+        Example { name: "Casey", weight: 4, partial: .Start { minutes: 15 }, busy: [Window { start: start + 15 * 60, end }] },
+        Example { name: "Devon", weight: 2, partial: .End { minutes: 15 }, busy: [Window { start, end: start + 45 * 60 }] },
+        Example { name: "Ellis", weight: 1, partial: .Percentage { percent: 50 },
+            busy: [Window { start: start + 15 * 60, end: start + 45 * 60 }] },
+        Example { name: "Finley", weight: 1, unknown: true },
+    ]
+}
+
+layer ExampleCalendar(people: Vec<Example>): CalendarAvailability {
+    fn query(ids: Vec<str>, range: Window) -> Coverage fails { FinderError } {
+        let calendars: Vec<Calendar> = []
+        for id in ids {
+            let .Some(i) = people.find_index({ p => p.id() == id }) else { fail invalid_request() }
+            let error: Option<str> = if people[i].unknown { .Some("Simulated unknown calendar") } else { .None }
+            calendars.push(Calendar { id: id.clone(), busy: people[i].busy.clone(), error })
+        }
+        Coverage { range, calendars }
+    }
+}
+
+layer UtcZones: Zones {
+    fn lookup(name: str) -> Zone fails { FinderError } {
+        if name != "UTC" { fail invalid_request() }
+        Zone { name: "UTC", rules: time.TimeZone.utc() }
+    }
+}
+
+layer ExampleClock(day: i64): std.sys.Clock {
+    fn now() -> u64 { 0 }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: day * SECOND } }
+    fn zone_offset(_t: std.time.Timestamp) -> i64 fails { std.sys.IoError } { 0 }
+    fn sleep(_d: std.time.Duration) {}
+}
+
+@derive(std.Json)
+struct Setting { required: bool, weight: i64, rule: meetings.Rule }
+
+@derive(std.Json)
+struct Model {
+    preset: str = "partial",
+    settings: Vec<Setting> = [],
+    selected: u64 = 0,
+}
+
+@derive(std.Json)
+struct Action { kind: str, index: u64 = 0, value: str = "" }
+
+@derive(std.Json)
+struct Event { model: Model, action: Action }
+
+fn update(mut model: Model, action: Action, people: Vec<Example>) fails { FinderError } {
+    if action.kind == "preset" {
+        if action.value != "partial" && action.value != "required" && action.value != "optional" { fail invalid_request() }
+        model.preset = action.value.clone()
+        model.selected = 0
+        model.settings.clear()
+        for i in 0..people.len() {
+            model.settings.push(Setting {
+                required: action.value == "required" || i < 2,
+                weight: people[i].weight,
+                rule: if action.value == "partial" { people[i].partial } else { .Full },
+            })
+        }
+        return
+    }
+    if model.settings.len() != people.len() { fail invalid_request() }
+    let i = action.index
+    if action.kind == "candidate" { model.selected = i; return }
+    if i >= people.len() { fail invalid_request() }
+    match action.kind {
+        "required" => model.settings[i].required = action.value == "true",
+        "weight" => {
+            let weight: Option<i64> = try { action.value.parse_i64()? }
+            let .Some(n) = weight else { return }
+            if n < 1 || n > 10 { return }
+            model.settings[i].weight = n
+        },
+        "rule" => model.settings[i].rule = match action.value {
+            "start" => .Start { minutes: 15 },
+            "end" => .End { minutes: 15 },
+            "percentage" => .Percentage { percent: 50 },
+            "full" => .Full,
+            _ => fail invalid_request(),
+        },
+        _ => fail invalid_request(),
+    }
+    model.preset = ""
+    model.selected = 0
+}
+
+fn example_request(people: Vec<Example>, model: Model) -> Request {
+    let participants: Vec<Explicit> = []
+    for i in 0..people.len() {
+        let setting = model.settings[i]
+        participants.push(Explicit {
+            policy: Policy {
+                id: people[i].id(), required: .Some(setting.required),
+                weight: .Some(setting.weight), attendance_rule: .Some(setting.rule),
+            },
+            name: .Some(people[i].name.clone()), time_zone: .Some("UTC"),
+            working_hours: .Some(Hours { start: "13:00", end: "16:00", days: [1] }),
+            calendar_ids: .Some([people[i].id()]),
+        })
+    }
+    Request {
+        start_date: .Some(EXAMPLE_DATE.clone()), end_date: .Some(EXAMPLE_DATE.clone()),
+        time_zone: .Some("UTC"), duration_minutes: .Some(60), max_results: .Some(3), participants: .Some(participants),
+    }
+}
+
+fn interact(event: Event) -> Page fails { FinderError } {
+    let day = day_number(EXAMPLE_DATE)? * DAY
+    let people = examples(day)
+    let model = event.model.clone()
+    update(mut model, event.action, people)?
+    provide { UtcZones, ExampleClock(day), DemoDirectory, ExampleCalendar(people) } {
+        let request = validate_request(example_request(people, model), true)?
+        let audience = resolve(request)?
+        let result: Option<SearchResult> = if audience.required_count == 0 { .None } else { .Some(search(audience)?) }
+        page(model, people, day, result)
+    }
+}
+
+pub fn render_site(request: [u8], mut response: [u8]) -> u64 {
+    let text = try {
+        let event = std.json.decode_bytes<Event>(request)?
+        std.json.encode<Page>(interact(event)?)
+    } catch {
+        std.json.Bad { .. } => std.json.encode<FinderError>(invalid_request()),
+        err => std.json.encode<FinderError>(err),
+    }
+    let bytes: [u8] = text
+    if bytes.len() <= response.len() { let _ = std.slice.copy_bytes(mut response, bytes) }
+    bytes.len()
+}

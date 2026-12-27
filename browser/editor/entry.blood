@@ -1,0 +1,8 @@
+namespace editor
+
+@export("finder_editor")
+pub fn render(request: [u8], mut response: [u8]) -> u64 {
+    finder.render_editor(request, mut response)
+}
+
+pub fn root() -> u64 { 0 }
