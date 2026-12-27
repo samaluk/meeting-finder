@@ -1,10 +1,17 @@
 namespace finder
 
 @derive(std.Json)
+struct EditorPerson {
+    @std.Json(flatten: true) person: Person,
+    calendars: Option<str> = .None,
+    days: Option<str> = .None,
+}
+
+@derive(std.Json)
 struct Editor {
     mode: str = "live",
     rules: Request = Request {},
-    people: Vec<Person> = [],
+    people: Vec<EditorPerson> = [],
     draft: str = "",
     kind: str = "person",
     required: bool = true,
@@ -40,16 +47,31 @@ struct Screen {
     html: str,
 }
 
-fn editor_snapshot(m: Editor) -> Request {
+fn editor_snapshot(m: Editor) -> Request fails { FinderError } {
     let people: Vec<Explicit> = []
-    for p in m.people {
+    for row in m.people {
+        let p = row.person
+        let calendars = p.calendar_ids.clone()
+        let hours = p.working_hours.clone()
+        if row.calendars is .Some(raw) {
+            calendars = raw.replace(",", " ").replace(";", " ").split_whitespace()
+        }
+        if row.days is .Some(raw) {
+            hours.days.clear()
+            for part in raw.replace(",", " ").split_whitespace() {
+                let day = try { part.parse_i64()? } catch {
+                    _ => fail invalid("Invalid working days for ${p.id}", "Enter day numbers from 1 to 7 separated by commas")
+                }
+                hours.days.push(day)
+            }
+        }
         people.push(Explicit {
             policy: Policy {
                 id: p.id.clone(), required: .Some(p.required), weight: .Some(p.weight),
                 attendance_rule: .Some(p.attendance_rule),
             },
             name: p.name.clone(), time_zone: .Some(p.time_zone.clone()),
-            calendar_ids: .Some(p.calendar_ids.clone()), working_hours: .Some(p.working_hours.clone()),
+            calendar_ids: .Some(calendars), working_hours: .Some(hours),
         })
     }
     let r = m.rules.clone()
@@ -100,7 +122,7 @@ fn complete(mut m: Editor, raw: str) -> Effect fails { FinderError } {
     }
     if m.pending == "resolve" {
         let data = try { std.json.decode<Resolution>(raw)? } catch { _ => fail invalid_request() }
-        m.people = data.audience.participants.clone()
+        m.people = [EditorPerson { person: p.clone() } for p in data.audience.participants]
         m.dirty = false
         m.filter = ""
     } else if m.pending == "search" {
@@ -121,7 +143,6 @@ fn edit_person(mut p: Person, a: Action, duration: i64) fails { FinderError } {
             if p.calendar_ids == [p.id.clone()] { p.calendar_ids = [v.clone()] }
             p.id = v.clone()
         },
-        "calendars" => p.calendar_ids = v.replace(",", " ").replace(";", " ").split_whitespace(),
         "zone" => p.time_zone = v.clone(),
         "weight" => p.weight = n,
         "rule" => p.attendance_rule = match v {
@@ -139,11 +160,6 @@ fn edit_person(mut p: Person, a: Action, duration: i64) fails { FinderError } {
         "end" => p.working_hours.end = v.clone(),
         "breakStart" => p.working_hours.break_start = if v == "" { .None } else { .Some(v.clone()) },
         "breakEnd" => p.working_hours.break_end = if v == "" { .None } else { .Some(v.clone()) },
-        "days" => {
-            let days: Vec<i64> = []
-            for part in v.replace(",", " ").split_whitespace() { days.push(number(part)?) }
-            p.working_hours.days = days
-        },
         _ => fail invalid_request(),
     }
 }
@@ -163,12 +179,12 @@ fn edit(mut m: Editor, a: Action) fails { FinderError } {
         "step" => m.rules.step_minutes = .Some(n),
         "minimum" => m.rules.min_attendance = .Some(std.num.max<i64>(0, n).to_u64()),
         "maxResults" => m.rules.max_results = .Some(std.num.max<i64>(0, n).to_u64()),
-        "all" => for j in 0..m.people.len() { m.people[j].required = v == "true" },
+        "all" => for j in 0..m.people.len() { m.people[j].person.required = v == "true" },
         "remove" => { let _ = m.people.try_remove(i) },
         "add" => {
             let people: Vec<Person> = []
             let _ = ensure_person(mut people, "person@example.test", Defaults { time_zone: m.rules.time_zone.clone() })?
-            m.people.push(people[0].clone())
+            m.people.push(EditorPerson { person: people[0].clone() })
             m.filter = ""
         },
         "addSource" | "removeSource" | "clear" => {
@@ -190,7 +206,11 @@ fn edit(mut m: Editor, a: Action) fails { FinderError } {
         },
         _ => {
             if i >= m.people.len() { fail invalid_request() }
-            edit_person(mut m.people[i], a, m.rules.duration_minutes.unwrap_or(60))?
+            match a.kind {
+                "calendars" => m.people[i].calendars = .Some(v.clone()),
+                "days" => m.people[i].days = .Some(v.clone()),
+                _ => edit_person(mut m.people[i].person, a, m.rules.duration_minutes.unwrap_or(60))?,
+            }
         },
     }
 }
@@ -218,15 +238,15 @@ fn transition(mut m: Editor, a: Action, revision: u64) -> Effect fails { FinderE
         },
         "resolve" => {
             let r = m.rules.clone()
-            if r.sources.clone().unwrap_or([]).is_empty() { r = editor_snapshot(m) }
+            if r.sources.clone().unwrap_or([]).is_empty() { r = editor_snapshot(m)? }
             return load(mut m, "resolve", r)
         },
         "search" => {
             if m.dirty { fail invalid("Sources changed", "Resolve the audience first") }
-            let r = editor_snapshot(m)
+            let r = editor_snapshot(m)?
             return load(mut m, "search", r)
         },
-        "download" => return Effect { download: std.json.encode<Request>(editor_snapshot(m)) },
+        "download" => return Effect { download: std.json.encode<Request>(editor_snapshot(m)?) },
         "copy" => if m.results != "" { return Effect { copy: "proposal-${a.index}" } },
         "snapshot" => m.snapshot = v.clone(),
         "import" => {

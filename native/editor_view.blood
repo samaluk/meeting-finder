@@ -58,7 +58,8 @@ fn sources_view(m: Editor) -> str {
     html
 }
 
-fn person_view(p: Person, i: u64) -> str {
+fn person_view(row: EditorPerson, i: u64) -> str {
+    let p = row.person
     let id = escaped(p.id)
     let html = "<div class='person'><input type='checkbox' data-action='required' data-index='$i' aria-label='Required $id'${checked(p.required)}><div class='person-who'>"
     if p.name is .Some(name) { html.push("<span class='person-name'>${escaped(name)}</span>") }
@@ -83,8 +84,8 @@ fn person_view(p: Person, i: u64) -> str {
     html.push(input("Time zone", "zone", p.time_zone, "text", i))
     let h = p.working_hours
     let days = ["$day" for day in h.days]
-    html.push(input("Days (Mon 1 – Sun 7)", "days", std.text.join(days, ", "), "text", i))
-    html.push(input("Blocking calendars", "calendars", std.text.join(p.calendar_ids, ", "), "text", i))
+    html.push(input("Days (Mon 1 – Sun 7)", "days", row.days.clone().unwrap_or(std.text.join(days, ", ")), "text", i))
+    html.push(input("Blocking calendars", "calendars", row.calendars.clone().unwrap_or(std.text.join(p.calendar_ids, ", ")), "text", i))
     html.push(input("Start", "start", h.start, "time", i))
     html.push(input("End", "end", h.end, "time", i))
     html.push(input("Break start", "breakStart", h.break_start.clone().unwrap_or(""), "time", i))
@@ -104,7 +105,7 @@ fn filter_key(s: str) -> str {
 
 fn people_view(m: Editor) -> str {
     let count: u64 = 0
-    for p in m.people { if p.required { count += 1 } }
+    for row in m.people { if row.person.required { count += 1 } }
     let total = m.people.len()
     let html = "<section class='card audience'><div class='card-head'><div><h2>Audience · $total</h2><p class='meta'>$count required · ${total-count} optional</p></div><button class='button secondary small' data-action='add'${disabled(total >= 100)}>Add person</button></div>"
     html.push(sources_view(m))
@@ -113,9 +114,9 @@ fn people_view(m: Editor) -> str {
     let query = filter_key(m.filter)
     let shown: u64 = 0
     for i in 0..total {
-        let p = m.people[i]
+        let p = m.people[i].person
         if query != "" && !filter_key(p.id).contains(query) && !filter_key(p.name.clone().unwrap_or("")).contains(query) { continue }
-        html.push(person_view(p, i))
+        html.push(person_view(m.people[i], i))
         shown += 1
     }
     if shown == 0 { html.push("<p class='no-match'>No people to show.</p>") }

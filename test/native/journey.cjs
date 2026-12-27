@@ -54,6 +54,22 @@ const server = spawn(
         const text = await page.evaluate(() => navigator.clipboard.readText());
         assert.match(text, /Simulated proposal/);
         assert.match(text, /America\/Santiago/);
+        await page.locator("#person-0 summary").click();
+        await action("calendars").press("End");
+        await page.keyboard.type(",");
+        assert.equal(await page.locator(".option").count(), 0);
+        assert.equal(await action("calendars").inputValue(), "p1@example.test,");
+        await page.keyboard.type("other@example.test");
+        await action("days").selectText();
+        await page.keyboard.type("1,3,5");
+        assert.equal(await action("days").inputValue(), "1,3,5");
+        const posted = page.waitForRequest(url + "/api/v1/search");
+        await action("search").click();
+        const participant = (await posted).postDataJSON().request.participants[0];
+        assert.deepEqual(participant.calendarIds, ["p1@example.test", "other@example.test"]);
+        assert.deepEqual(participant.workingHours.days, [1, 3, 5]);
+        await page.locator(".option").first().waitFor();
+        await page.locator("#person-0 summary").click();
         await action("filter").fill("Person 20");
         assert.equal(await rows.count(), 1);
         await page.getByText("All optional", { exact: true }).click();
@@ -65,6 +81,11 @@ const server = spawn(
         await action("amount").fill("75");
         await page.locator("#person-0 summary").click();
         await action("start").fill("10:00");
+        await page.evaluate(() =>
+          navigator.clipboard.writeText("p1@example.test; pasted@example.test"),
+        );
+        await action("calendars").selectText();
+        await page.keyboard.press("Control+v");
         await page.locator("#snapshot summary").click();
         const pending = page.waitForEvent("download");
         await action("download").click();
@@ -73,6 +94,11 @@ const server = spawn(
         assert.equal(snapshot.sources, undefined);
         assert.equal(snapshot.participants[0].attendanceRule.percent, 75);
         assert.equal(snapshot.participants[0].workingHours.start, "10:00");
+        assert.deepEqual(snapshot.participants[0].workingHours.days, [1, 3, 5]);
+        assert.deepEqual(snapshot.participants[0].calendarIds, [
+          "p1@example.test",
+          "pasted@example.test",
+        ]);
         const blocked = JSON.parse(fs.readFileSync("test/native/requests/blocked.json"));
         blocked.participants[0].name = "Álex <img src=x>";
         await action("snapshot").fill(JSON.stringify(blocked));

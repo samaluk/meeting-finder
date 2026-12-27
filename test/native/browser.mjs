@@ -85,6 +85,25 @@ const found = respond(dispatch("search"));
 assert.match(found.html, /Simulated proposal/);
 assert.match(found.html, /First 10 minutes/);
 assert.equal(dispatch("copy").effect.copy, "proposal-0");
+const searching = dispatch("search");
+assert.match(dispatch("calendars", "p2@example.test,", 1).html, /value='p2@example.test,'/);
+dispatch("response", JSON.stringify(fixture("expected/team.json")), 0, searching.model.revision);
+assert.equal(model.results, "");
+dispatch("calendars", "p2@example.test; work@example.test, spare@example.test", 1);
+dispatch("days", "1,x", 1);
+assert.equal(dispatch("search").effect.path, "");
+assert.match(dispatch("download").html, /Invalid working days/);
+dispatch("days", "1,3,5", 1);
+dispatch("remove", "", 0);
+const edited = JSON.parse(dispatch("download").effect.download).participants[0];
+assert.equal(edited.id, "p2@example.test");
+assert.deepEqual(edited.calendarIds, [
+  "p2@example.test",
+  "work@example.test",
+  "spare@example.test",
+]);
+assert.deepEqual(edited.workingHours.days, [1, 3, 5]);
+assert.deepEqual(JSON.parse(dispatch("resolve").effect.body).request.participants[0], edited);
 dispatch("draft", "a@example.test; b@example.test, a@example.test");
 dispatch("addSource");
 assert.equal(model.rules.sources.length, 2);
