@@ -1,0 +1,54 @@
+namespace finder
+
+layer DemoDirectory: Directory {
+    fn primary() -> str fails { FinderError } { "organizer@example.test" }
+
+    fn expand(source: Source, _aliases: Option<std.json.Value>) -> Expansion fails { FinderError } {
+        let group = source.kind == "google_group" && source.reference == "team@example.test"
+        let chat = source.kind == "chat_space" && source.reference == "spaces/example"
+        let contacts = source.kind == "contact_group" && source.reference == "demo-label"
+        if !group && !chat && !contacts {
+            fail FinderError {
+                code: "provider_unavailable", category: "provider", issues: [],
+                detail: "Demo source ${source.kind}:${source.reference} is not a known fixture",
+                resolution: "Use one of the sources returned by demo source listing",
+            }
+        }
+        let count: u64 = if group { 7 } else { 20 }
+        let members: Vec<Member> = []
+        for i in 1..(count + 1) {
+            members.push(Member { id: "p$i@example.test", name: .Some("Person $i") })
+        }
+        if group { members.push(Member { id: "extra@example.test", name: .Some("Extra Person") }) }
+        Expansion { source: source.clone(), members, omitted: [] }
+    }
+}
+
+fn demo_hour(id: str) -> i64 {
+    let odd = false
+    for c: u32 in id.lower().chars() {
+        let unit = if c > 65535 { (c - 65536) / 1024 } else { c }
+        if unit % 2 != 0 { odd = !odd }
+    }
+    if odd { 15 } else { 10 }
+}
+
+layer DemoCalendar: CalendarAvailability needs { std.sys.Fs } {
+    fn query(ids: Vec<str>, range: Window) -> Coverage fails { FinderError } {
+        let zone = zone_for(HOME_ZONE)?
+        let day = local_day(zone, range.start)
+        let calendars: Vec<Calendar> = []
+        for id in ids {
+            let busy: Vec<Window> = []
+            for i in 0..4 {
+                let start = wall(zone, day + i.to_i64(), demo_hour(id) * 3600)
+                if start >= range.start && start + 3600 <= range.end {
+                    busy.push(Window { start, end: start + 3600 })
+                    break
+                }
+            }
+            calendars.push(Calendar { id: id.clone(), busy, error: .None })
+        }
+        Coverage { range, calendars }
+    }
+}

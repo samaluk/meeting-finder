@@ -1,0 +1,137 @@
+namespace finder
+
+const DAY: i64 = 86400
+const SECOND: i64 = 1000000000
+const MINUTE: i64 = 60000000000
+
+fn day_number(raw: str) -> i64 fails { FinderError } {
+    let date = try { std.time.parse_date(raw)? } catch { _ => fail invalid_request() }
+    std.time.days_from_civil(date)
+}
+
+fn clock_seconds(raw: str) -> i64 fails { FinderError } {
+    if raw.len != 5 || raw.byte(2) != ':' { fail invalid_request() }
+    let n: i64 = 0
+    for i in 0..5 {
+        if i == 2 { continue }
+        let b = raw.byte(i)
+        if b < '0' || b > '9' { fail invalid_request() }
+        n = n * 10 + b.to_i64() - 48
+    }
+    if n / 100 >= 24 || n % 100 >= 60 { fail invalid_request() }
+    (n / 100 * 60 + n % 100) * 60
+}
+
+fn zone_for(name: str) -> time.TimeZone needs { std.sys.Fs } fails { FinderError } {
+    if name == "UTC" || name == "Etc/UTC" || name == "GMT" { return time.TimeZone.utc() }
+    if name.len == 6 && (name.starts_with("+") || name.starts_with("-")) {
+        let seconds = clock_seconds(name[1..6].clone())?
+        let signed = if name.starts_with("-") { -seconds } else { seconds }
+        return time.TimeZone.fixed(signed.to_i32(), name)
+    }
+    try { time.load_system(name)? } catch { _ => fail invalid_request() }
+}
+
+fn wall(zone: time.TimeZone, day: i64, seconds: i64) -> i64 {
+    let local = day * DAY + seconds
+    let offset = match zone.resolve_local(local) {
+        .Unique(info) => info.offset_secs,
+        .Ambiguous { earlier, .. } => earlier.offset_secs,
+        .Gap { before, .. } => before.offset_secs,
+    }
+    local - offset.to_i64()
+}
+
+fn floor_day(seconds: i64) -> i64 {
+    if seconds >= 0 { seconds / DAY } else { (seconds + 1) / DAY - 1 }
+}
+
+fn local_day(zone: time.TimeZone, instant: i64) -> i64 {
+    floor_day(instant + zone.offset_at(instant).offset_secs.to_i64())
+}
+
+fn digits(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+fn iso(seconds: i64) -> str {
+    let day = floor_day(seconds)
+    let clock = seconds - day * DAY
+    let date = std.time.format_date(std.time.civil_from_days(day))
+    "${date}T${digits(clock / 3600)}:${digits(clock / 60 % 60)}:${digits(clock % 60)}"
+}
+
+fn local_time(zone: time.TimeZone, name: str, instant: i64) -> str {
+    let offset = zone.offset_at(instant).offset_secs.to_i64()
+    let sign = if offset < 0 { "-" } else { "+" }
+    let n = if offset < 0 { -offset } else { offset }
+    "${iso(instant + offset)}$sign${digits(n / 3600)}:${digits(n / 60 % 60)}[$name]"
+}
+
+@derive(Copy)
+struct Window { start: i64, end: i64 }
+
+fn search_window(a: Audience) -> Window needs { std.sys.Fs } fails { FinderError } {
+    let r = a.request
+    if a.required_count == 0 {
+        fail search_error("search requires at least one required participant", [field("participants")])
+    }
+    if r.min_attendance.unwrap_or(1) > a.total {
+        fail search_error("Minimum attendance exceeds the audience size", [field("minAttendance")])
+    }
+    for i in 0..a.total {
+        let p = a.participants[i]
+        let required = match p.attendance_rule {
+            .Start { minutes } | .End { minutes } => minutes,
+            _ => 0,
+        }
+        if required > r.duration_minutes.unwrap_or(0) {
+            let index = std.json.Value.Number { value: std.json.Number { text: "$i" } }
+            fail search_error("Attendance minutes for ${p.id} exceed meeting duration",
+                [field("participants"), index, field("attendanceRule"), field("minutes")])
+        }
+    }
+    let first = day_number(r.start_date.clone().unwrap_or(""))?
+    let last = day_number(r.end_date.clone().unwrap_or(""))?
+    if first > last || last - first > 30 {
+        fail search_error("search dates must span 0 through 30 days", [field("endDate")])
+    }
+    let zone = zone_for(r.time_zone.clone().unwrap_or(""))?
+    Window { start: wall(zone, first, 0), end: wall(zone, last + 1, 0) }
+}
+
+fn validate_hours(hours: Hours) fails { FinderError } {
+    if hours.days.is_empty() || hours.days.any({ d => d < 1 || d > 7 }) ||
+        clock_seconds(hours.start)? >= clock_seconds(hours.end)? { fail invalid_request() }
+    if hours.break_start.is_some() != hours.break_end.is_some() { fail invalid_request() }
+    if hours.break_start is .Some(start) && hours.break_end is .Some(end) {
+        if clock_seconds(start)? >= clock_seconds(end)? { fail invalid_request() }
+    }
+}
+
+fn local_days(zone: time.TimeZone, hours: Hours, window: Window) -> Vec<meetings.Day> fails { FinderError } {
+    let days: Vec<meetings.Day> = []
+    let first = local_day(zone, window.start)
+    let last = local_day(zone, window.end)
+    let start = clock_seconds(hours.start)?
+    let end = clock_seconds(hours.end)?
+    for i in 0..(last - first + 1).to_u64() {
+        let day = first + i.to_i64()
+        let weekday = ((day + 3) % 7 + 7) % 7 + 1
+        let anchor = (wall(zone, day, 0) - window.start) * SECOND
+        let shift: Option<meetings.Interval> = .None
+        let pause: Option<meetings.Interval> = .None
+        if hours.days.contains(weekday) {
+            shift = .Some(meetings.Interval {
+                start: (wall(zone, day, start) - window.start) * SECOND,
+                end: (wall(zone, day, end) - window.start) * SECOND,
+            })
+            if hours.break_start is .Some(from) && hours.break_end is .Some(until) {
+                pause = .Some(meetings.Interval {
+                    start: (wall(zone, day, clock_seconds(from)?) - window.start) * SECOND,
+                    end: (wall(zone, day, clock_seconds(until)?) - window.start) * SECOND,
+                })
+            }
+        }
+        days.push(meetings.Day { start: anchor, shift, pause })
+    }
+    days
+}

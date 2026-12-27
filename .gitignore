@@ -18,3 +18,4 @@ token*.json
 meeting-finder.local*.json
 *.snapshot.json
 .vitest/
+.blood/

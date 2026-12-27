@@ -1,0 +1,9 @@
+Package {
+    name: "finder"
+    entry: "finder.main"
+    caps: [.Env, .Stdio, .Fs, .Clock]
+    deps: [
+        Dep { name: "meetings", source: .Path { path: "../src/search/engine/rules" }, allow_ffi: true }
+        Dep { name: "time", source: .Blood, caps: [.Fs] }
+    ]
+}

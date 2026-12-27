@@ -1,0 +1,84 @@
+namespace finder
+
+@derive(std.Json)
+struct Portion { start: str, end: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Observation {
+    participant_id: str,
+    attendance_rule: meetings.Rule,
+    rule_satisfied: bool,
+    available_intervals: Vec<Portion>,
+    available_minutes: f64,
+    longest_available_minutes: f64,
+    longest_available_percentage: f64,
+    @std.Json(omit_empty: true) attendance_interval: Option<Portion>,
+    state: meetings.State,
+    local_start: str,
+    local_end: str,
+    @std.Json(omit_empty: true) reason: Option<str>,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Candidate {
+    @std.Json(flatten: true) interval: Portion,
+    score: f64,
+    available_weight: i64,
+    total_weight: i64,
+    available_count: u64,
+    attendance: u64,
+    required_conflicts: Vec<str>,
+    participants: Vec<Observation>,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct SearchResult {
+    time_zone: str,
+    audience: Audience,
+    searched_at: str,
+    candidates: Vec<Candidate>,
+    blocked_alternatives: Vec<Candidate>,
+    evaluated_count: u64,
+    valid_count: u64,
+    calendars_with_errors: Vec<CalendarError>,
+}
+
+fn portion(origin: i64, span: meetings.Interval) -> Portion {
+    Portion { start: "${iso(origin + span.start / SECOND)}Z", end: "${iso(origin + span.end / SECOND)}Z" }
+}
+
+fn present(c: meetings.Choice, a: Audience, zones: Vec<time.TimeZone>, origin: i64) -> Candidate {
+    let participants: Vec<Observation> = []
+    for i in 0..a.total {
+        let p = a.participants[i]
+        let e = c.participants[i]
+        let o = e.observation
+        let reason: Option<str> = match o.reason {
+            .Some(.DayOff) => .Some("non-working day"),
+            .Some(.Pause) => .Some("working break"),
+            .Some(.Hours) => .Some("outside working hours"),
+            .None => .None,
+        }
+        participants.push(Observation {
+            participant_id: p.id.clone(), attendance_rule: p.attendance_rule,
+            rule_satisfied: o.attendance.is_some(),
+            available_intervals: [portion(origin, span) for span in e.portions],
+            available_minutes: o.available.to_f64() / MINUTE.to_f64(),
+            longest_available_minutes: o.longest.to_f64() / MINUTE.to_f64(),
+            longest_available_percentage: (o.longest * 100).to_f64() / c.meeting.length().to_f64(),
+            attendance_interval: o.attendance.map({ move span => portion(origin, span) }),
+            state: o.state, reason,
+            local_start: local_time(zones[i], p.time_zone, origin + c.meeting.start / SECOND),
+            local_end: local_time(zones[i], p.time_zone, origin + c.meeting.end / SECOND),
+        })
+    }
+    Candidate {
+        interval: portion(origin, c.meeting), score: c.score.to_f64() / 10.0,
+        available_weight: c.available_weight, total_weight: c.total_weight,
+        available_count: c.available_count, attendance: c.available_count,
+        required_conflicts: [a.participants[i].id.clone() for i in c.conflicts], participants,
+    }
+}

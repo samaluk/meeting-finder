@@ -30,7 +30,7 @@ jobs:
           if [ "$EVENT_NAME" != "pull_request" ]; then
             echo "run_engine=true" >> "$GITHUB_OUTPUT"
           elif changed=$(git diff --name-only HEAD^1 HEAD 2>/dev/null); then
-            if printf '%s\n' "$changed" | grep -Eq '^(src/search/engine/|scripts/engine\.sh$|hk\.pkl$|\.github/workflows/check\.yml$)'; then
+            if printf '%s\n' "$changed" | grep -Eq '^(native/|test/native/|workspace\.blood$|package\.lock$|src/search/engine/|scripts/engine\.sh$|hk\.pkl$|\.github/workflows/check\.yml$)'; then
               echo "run_engine=true" >> "$GITHUB_OUTPUT"
             else
               echo "run_engine=false" >> "$GITHUB_OUTPUT"
@@ -47,7 +47,7 @@ jobs:
           path: |
             ~/.cache/meeting-finder/engine-toolchain
             ~/.cache/blood/pkgs
-          key: engine-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/search/engine/toolchain/mise.lock', 'src/search/engine/rules/package.lock') }}
+          key: engine-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/search/engine/toolchain/mise.lock', 'package.lock') }}
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
       - name: Run repository checks

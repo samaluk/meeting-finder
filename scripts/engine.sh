@@ -7,7 +7,7 @@ ENGINE="$ROOT/src/search/engine"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/meeting-finder/engine-toolchain"
 
 usage() {
-  printf 'Usage: %s build|check|test [blood test options]\n' "$0" >&2
+  printf 'Usage: %s build|native|check|test [blood test options]\n' "$0" >&2
   exit 1
 }
 
@@ -25,7 +25,20 @@ build() {
     "$(base64 <"$OUT/meetings.wasm" | tr -d '\n')" >"$OUT/wasm.generated.ts"
 }
 
-case "${1:-}" in build | check | test) ;; *) usage ;; esac
+native() (
+  cd "$ROOT/native"
+  if [[ -z "${BLOOD_CC:-}" ]] && ! clang --version >/dev/null 2>&1 && [[ "$(uname)" == Linux ]]; then
+    host_clang="$(mise where conda:clang@23.1.7)/bin/clang"
+    lld="$(mise where conda:lld@23.1.7)"
+    export PATH="$lld/bin:$PATH"
+    printf '#!/bin/sh\nexec "%s" --no-default-config --sysroot=/ "$@"\n' "$host_clang" >"$OUT/clang"
+    chmod +x "$OUT/clang"
+    export BLOOD_CC="$OUT/clang"
+  fi
+  "$BLOOD" build finder.main -o "$1"
+)
+
+case "${1:-}" in build | native | check | test) ;; *) usage ;; esac
 
 STAMP_FILE="$CACHE/toolchain.stamp"
 LOCK_HASH="$(cksum "$ENGINE/toolchain/mise.toml" "$ENGINE/toolchain/mise.lock" | tr '\n' ' ')"
@@ -47,11 +60,15 @@ OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
 cd "$ENGINE/rules"
-if [ ! -d ".blood/pkgs" ] || [ "package.lock" -nt ".blood/pkgs" ]; then
+if [ ! -d "$ROOT/.blood/pkgs" ] || [ "$ROOT/package.lock" -nt "$ROOT/.blood/pkgs" ]; then
   "$BLOOD" pkg fetch
-  touch ".blood/pkgs"
+  touch "$ROOT/.blood/pkgs"
 fi
 case "$1" in
+  native)
+    mkdir -p "$ROOT/dist"
+    native "$ROOT/dist/meeting-finder"
+    ;;
   build)
     build
     cp "$OUT/wasm.generated.ts" "$ENGINE/wasm.generated.ts"
@@ -60,6 +77,8 @@ case "$1" in
     "$BLOOD" check
     "$BLOOD" lint
     "$BLOOD" test --engine vm
+    native "$OUT/meeting-finder"
+    python3 "$ROOT/test/native/parity.py" "$OUT/meeting-finder"
     build
     cmp "$OUT/wasm.generated.ts" "$ENGINE/wasm.generated.ts" || {
       printf 'The committed engine does not match its sources. Run %s build.\n' "$0" >&2

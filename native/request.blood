@@ -1,0 +1,212 @@
+namespace finder
+
+const HOME_ZONE: str = "America/Santiago"
+
+@derive(std.Json)
+struct Issue {
+    path: Vec<std.json.Value>,
+    message: str,
+}
+
+@derive(std.Json)
+struct FinderError {
+    code: str,
+    category: str,
+    detail: str,
+    resolution: str,
+    issues: Vec<Issue>,
+}
+
+fn invalid(detail: str, resolution: str) -> FinderError {
+    FinderError { code: "invalid_input", category: "input", detail: detail.clone(), resolution: resolution.clone(), issues: [] }
+}
+
+fn field(key: str) -> std.json.Value { .Str { value: key.clone() } }
+
+fn search_error(detail: str, path: Vec<std.json.Value>) -> FinderError {
+    FinderError {
+        code: "invalid_search", category: "input", detail: detail.clone(),
+        resolution: "Correct the indicated search rule", issues: [Issue { path: path.clone(), message: detail.clone() }],
+    }
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Hours {
+    start: str,
+    end: str,
+    days: Vec<i64>,
+    @std.Json(omit_empty: true) break_start: Option<str> = .None,
+    @std.Json(omit_empty: true) break_end: Option<str> = .None,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Defaults {
+    @std.Json(omit_empty: true) time_zone: Option<str> = .None,
+    @std.Json(omit_empty: true) working_hours: Option<Hours> = .None,
+    @std.Json(omit_empty: true) attendance_rule: Option<meetings.Rule> = .None,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Policy {
+    id: str,
+    @std.Json(omit_empty: true) required: Option<bool> = .None,
+    @std.Json(omit_empty: true) weight: Option<i64> = .None,
+    @std.Json(omit_empty: true) attendance_rule: Option<meetings.Rule> = .None,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Explicit {
+    @std.Json(flatten: true) policy: Policy,
+    @std.Json(omit_empty: true) name: Option<str> = .None,
+    @std.Json(omit_empty: true) time_zone: Option<str> = .None,
+    @std.Json(omit_empty: true) working_hours: Option<Hours> = .None,
+    @std.Json(omit_empty: true) calendar_ids: Option<Vec<str>> = .None,
+}
+
+@derive(std.Json)
+struct Source {
+    @std.Json(rename: "type") kind: str,
+    @std.Json(rename: "ref") reference: str,
+    @std.Json(omit_empty: true) required: Option<bool> = .None,
+    @std.Json(omit_empty: true) weight: Option<i64> = .None,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Request {
+    @std.Json(omit_empty: true) start_date: Option<str> = .None,
+    @std.Json(omit_empty: true) end_date: Option<str> = .None,
+    @std.Json(omit_empty: true) time_zone: Option<str> = .None,
+    @std.Json(omit_empty: true) duration_minutes: Option<i64> = .None,
+    @std.Json(omit_empty: true) step_minutes: Option<i64> = .None,
+    @std.Json(omit_empty: true) buffer_minutes: Option<i64> = .None,
+    @std.Json(omit_empty: true) min_attendance: Option<u64> = .None,
+    @std.Json(omit_empty: true) max_results: Option<u64> = .None,
+    @std.Json(omit_empty: true) sources: Option<Vec<Source>> = .None,
+    @std.Json(omit_empty: true) participants: Option<Vec<Explicit>> = .None,
+    @std.Json(omit_empty: true) participant_defaults: Option<Defaults> = .None,
+    @std.Json(omit_empty: true) overrides: Option<Vec<Policy>> = .None,
+    @std.Json(omit_empty: true) group_aliases: Option<std.json.Value> = .None,
+}
+
+fn invalid_request() -> FinderError {
+    invalid("Invalid search request", "Provide dates, timezone, and duration within limits")
+}
+
+fn check_policy(p: Policy) fails { FinderError } {
+    if p.id.trim() == "" || !valid_weight(p.weight) { fail invalid_request() }
+    check_rule(p.attendance_rule)?
+}
+
+fn valid_weight(w: Option<i64>) -> bool {
+    let n = w.unwrap_or(1)
+    n >= 1 && n <= 100
+}
+
+fn check_rule(rule: Option<meetings.Rule>) fails { FinderError } {
+    let valid = match rule.unwrap_or(.Full) {
+        .Full => true,
+        .Start { minutes } | .End { minutes } => minutes >= 1 && minutes <= 480,
+        .Percentage { percent } => percent >= 1 && percent <= 100,
+    }
+    if !valid { fail invalid_request() }
+}
+
+fn aliases(value: std.json.Value) -> std.json.Value fails { FinderError } {
+    let .Object { keys, values } = value else { fail invalid_request() }
+    let normalized = std.json.object()
+    let seen: Vec<str> = []
+    for i in 0..keys.len() {
+        let key = keys.get(i).trim()
+        let .Str { value: target } = values.get(i) else { fail invalid_request() }
+        if key == "" || target.trim() == "" { fail invalid_request() }
+        if seen.contains(key) {
+            let err = invalid("Duplicate group alias key after trimming: $key", "Use one canonical Chat group resource name")
+            err.issues.push(Issue {
+                path: [field("groupAliases"), field(keys.get(i))],
+                message: "Alias key duplicates another key after trimming",
+            })
+            fail err
+        }
+        normalized.push(key, field(target.trim()))
+        seen.push(key)
+    }
+    normalized.finish()
+}
+
+fn decode_request(raw: [u8]) -> Request fails { FinderError } {
+    let doc = try { std.json.decode_bytes<std.json.Value>(raw)? } catch {
+        _ => fail invalid("Input is not valid JSON", "Provide valid JSON"),
+    }
+    if !(doc is .Object { .. }) { fail invalid("Input must be a JSON object", "Provide a request matching schema") }
+    if has_null(doc) { fail invalid_request() }
+    try { std.json.decode_bytes<Request>(raw)? } catch { _ => fail invalid_request() }
+}
+
+fn has_null(value: std.json.Value) -> bool {
+    match value {
+        .Null => true,
+        .Object { values, .. } => {
+            for i in 0..values.len() { if has_null(values.get(i)) { return true } }
+            false
+        },
+        .List { items } => {
+            for i in 0..items.len() { if has_null(items.get(i)) { return true } }
+            false
+        },
+        _ => false,
+    }
+}
+
+fn validate_request(raw: Request, searching: bool) -> Request needs { std.sys.Fs } fails { FinderError } {
+    let r = raw.clone()
+    if r.group_aliases is .Some(value) { r.group_aliases = .Some(aliases(value)?) }
+    if r.start_date is .Some(date) { let _ = day_number(date)? }
+    if r.end_date is .Some(date) { let _ = day_number(date)? }
+    if r.time_zone is .Some(zone) { let _ = zone_for(zone)? }
+    if searching {
+        if r.start_date.is_none() || r.end_date.is_none() || r.time_zone.is_none() || r.duration_minutes.is_none() {
+            fail invalid_request()
+        }
+        r.step_minutes = .Some(r.step_minutes.unwrap_or(15))
+        r.buffer_minutes = .Some(r.buffer_minutes.unwrap_or(0))
+        r.min_attendance = .Some(r.min_attendance.unwrap_or(1))
+        r.max_results = .Some(r.max_results.unwrap_or(12))
+    }
+    let duration = r.duration_minutes.unwrap_or(60)
+    let step = r.step_minutes.unwrap_or(15)
+    let buffer = r.buffer_minutes.unwrap_or(0)
+    let minimum = r.min_attendance.unwrap_or(1)
+    let limit = r.max_results.unwrap_or(12)
+    if duration < 5 || duration > 480 || step < 5 || step > 60 || buffer < 0 || buffer > 120 ||
+       minimum < 1 || minimum > 100 || limit < 1 || limit > 50 { fail invalid_request() }
+    let sources = r.sources.clone().unwrap_or([])
+    let participants = r.participants.clone().unwrap_or([])
+    let overrides = r.overrides.clone().unwrap_or([])
+    if sources.len() > 20 || participants.len() > 100 || overrides.len() > 100 { fail invalid_request() }
+    if sources.is_empty() && participants.is_empty() {
+        fail invalid("At least one source or participant is required", "Add an audience member")
+    }
+    for source in sources {
+        if source.reference.trim() == "" || !valid_weight(source.weight) { fail invalid_request() }
+    }
+    if r.participant_defaults is .Some(d) {
+        check_rule(d.attendance_rule)?
+        if d.working_hours is .Some(hours) { validate_hours(hours)? }
+        if d.time_zone is .Some(zone) { let _ = zone_for(zone)? }
+    }
+    for p in participants {
+        check_policy(p.policy)?
+        if p.working_hours is .Some(hours) { validate_hours(hours)? }
+        if p.time_zone is .Some(zone) { let _ = zone_for(zone)? }
+        if p.calendar_ids is .Some(ids) {
+            if ids.is_empty() || ids.len() > 10 || ids.any({ id => id.trim() == "" }) { fail invalid_request() }
+        }
+    }
+    for p in overrides { check_policy(p)? }
+    r
+}
