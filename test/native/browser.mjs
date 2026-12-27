@@ -120,12 +120,35 @@ dispatch("calendars", "early@example.test");
 dispatch("id", "");
 dispatch("id", "new@example.test");
 dispatch("calendars", "custom@example.test", 1);
+dispatch("id", "custom@example.test", 1);
 dispatch("id", "renamed@example.test", 1);
 const renamed = JSON.parse(dispatch("search").effect.body).request;
 assert.deepEqual(
   renamed.participants.map((p) => p.calendarIds),
   [["new@example.test"], ["custom@example.test"]],
 );
+dispatch("snapshot", JSON.stringify(renamed));
+respond(dispatch("import"));
+dispatch("id", "custom@example.test", 1);
+dispatch("id", "after-import@example.test", 1);
+dispatch("add");
+dispatch("id", "added@example.test", 2);
+const calendarLists = () =>
+  JSON.parse(dispatch("download").effect.download).participants.map((p) => p.calendarIds);
+assert.deepEqual(calendarLists(), [
+  ["new@example.test"],
+  ["custom@example.test"],
+  ["added@example.test"],
+]);
+dispatch("calendars", "after-import@example.test", 1);
+dispatch("id", "reset@example.test", 1);
+dispatch("calendars", "");
+dispatch("id", "");
+dispatch("id", "empty@example.test");
+dispatch("calendars", "partial,", 2);
+dispatch("id", "partial", 2);
+assert.match(dispatch("id", "finished@example.test", 2).html, /value='partial,'/);
+assert.deepEqual(calendarLists(), [[], ["reset@example.test"], ["partial"]]);
 const people = Array.from({ length: 100 }, (_, n) => ({ id: "id" + n, name: "Café <img src=x>" }));
 dispatch("snapshot", JSON.stringify({ participants: people }));
 const large = respond(dispatch("import"));
