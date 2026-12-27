@@ -1,0 +1,57 @@
+namespace finder
+
+struct Zone { name: str, rules: time.TimeZone }
+
+service Zones {
+    fn lookup(name: str) -> Zone fails { FinderError };
+}
+
+struct Entry { name: str, target: str }
+
+fn zone_index() -> Vec<Entry> needs { std.sys.Fs } fails { FinderError } {
+    let data = try {
+        std.sys.Fs.read_regular_bounded("/usr/share/zoneinfo/tzdata.zi", 1048576)?.into_str()?
+    } catch { _ => fail invalid_request() }
+    let index: Vec<Entry> = []
+    for line in data.lines() {
+        if !line.starts_with("Z ") && !line.starts_with("L ") { continue }
+        let words = line.split_whitespace()
+        if words.len() < 3 { continue }
+        let key: u64 = if words[0] == "L" { 2 } else { 1 }
+        index.push(Entry { name: words[key].clone(), target: words[1].clone() })
+    }
+    index
+}
+
+layer SystemZones: Zones needs { std.sys.Fs } {
+    let cache: std.sync.Shared<std.sync.Mutex<Vec<Zone>>> = std.sync.Shared.new_mutex<Vec<Zone>>([])
+
+    fn lookup(name: str) -> Zone fails { FinderError } {
+        let key = name.lower()
+        let hit = std.sync.Shared.with_mutex(cache, { zones => zones.find({ z => z.name.lower() == key }) })
+        if hit is .Some(found) { return found.clone() }
+        let zone = if key == "utc" || key == "etc/utc" || key == "gmt" {
+            let label = if key == "utc" { "UTC" } else if key == "gmt" { "GMT" } else { "Etc/UTC" }
+            Zone { name: label, rules: time.TimeZone.utc() }
+        } else if name.len == 6 && (name.starts_with("+") || name.starts_with("-")) {
+            let seconds = clock_seconds(name[1..6].clone())?
+            let signed = if name.starts_with("-") { -seconds } else { seconds }
+            Zone { name: name.clone(), rules: time.TimeZone.fixed(signed.to_i32(), name) }
+        } else {
+            if !time.is_valid_zone_name(name) || key.starts_with("posix/") || key.starts_with("right/") {
+                fail invalid_request()
+            }
+            let direct: Option<time.TimeZone> = try { time.load_system(name)? }
+            if direct is .Some(rules) {
+                Zone { name: name.clone(), rules: rules.clone() }
+            } else {
+                let index = zone_index()?
+                let .Some(i) = index.find_index({ e => e.name.lower() == key }) else { fail invalid_request() }
+                let rules = try { time.load_system(index[i].target)? } catch { _ => fail invalid_request() }
+                Zone { name: index[i].name.clone(), rules }
+            }
+        }
+        std.sync.Shared.with_mutex(cache, { mut zones => if zones.len() < 128 { zones.push(zone.clone()) } })
+        zone
+    }
+}

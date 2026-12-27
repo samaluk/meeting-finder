@@ -50,7 +50,7 @@ fn portion(origin: i64, span: meetings.Interval) -> Portion {
     Portion { start: "${iso(origin + span.start / SECOND)}Z", end: "${iso(origin + span.end / SECOND)}Z" }
 }
 
-fn present(c: meetings.Choice, a: Audience, zones: Vec<time.TimeZone>, origin: i64) -> Candidate {
+fn present(c: meetings.Choice, a: Audience, zones: Vec<Zone>, origin: i64) -> Candidate {
     let participants: Vec<Observation> = []
     for i in 0..a.total {
         let p = a.participants[i]
@@ -71,8 +71,8 @@ fn present(c: meetings.Choice, a: Audience, zones: Vec<time.TimeZone>, origin: i
             longest_available_percentage: (o.longest * 100).to_f64() / c.meeting.length().to_f64(),
             attendance_interval: o.attendance.map({ move span => portion(origin, span) }),
             state: o.state, reason,
-            local_start: local_time(zones[i], p.time_zone, origin + c.meeting.start / SECOND),
-            local_end: local_time(zones[i], p.time_zone, origin + c.meeting.end / SECOND),
+            local_start: local_time(zones[i], origin + c.meeting.start / SECOND),
+            local_end: local_time(zones[i], origin + c.meeting.end / SECOND),
         })
     }
     Candidate {

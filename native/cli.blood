@@ -40,8 +40,8 @@ fn arguments(args: Vec<str>) -> Arguments fails { FinderError } {
     parsed
 }
 
-fn initial(demo: bool) -> Request needs { std.sys.Clock, std.sys.Fs } fails { FinderError } {
-    let day = local_day(zone_for(HOME_ZONE)?, std.time.wall_ns() / SECOND)
+fn initial(demo: bool) -> Request needs { std.sys.Clock, Zones } fails { FinderError } {
+    let day = local_day(Zones.lookup(HOME_ZONE)?, std.time.wall_ns() / SECOND)
     let r = Request {
         start_date: .Some(std.time.format_date(std.time.civil_from_days(day))),
         end_date: .Some(std.time.format_date(std.time.civil_from_days(day + 6))),

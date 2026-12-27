@@ -22,19 +22,9 @@ fn clock_seconds(raw: str) -> i64 fails { FinderError } {
     (n / 100 * 60 + n % 100) * 60
 }
 
-fn zone_for(name: str) -> time.TimeZone needs { std.sys.Fs } fails { FinderError } {
-    if name == "UTC" || name == "Etc/UTC" || name == "GMT" { return time.TimeZone.utc() }
-    if name.len == 6 && (name.starts_with("+") || name.starts_with("-")) {
-        let seconds = clock_seconds(name[1..6].clone())?
-        let signed = if name.starts_with("-") { -seconds } else { seconds }
-        return time.TimeZone.fixed(signed.to_i32(), name)
-    }
-    try { time.load_system(name)? } catch { _ => fail invalid_request() }
-}
-
-fn wall(zone: time.TimeZone, day: i64, seconds: i64) -> i64 {
+fn wall(zone: Zone, day: i64, seconds: i64) -> i64 {
     let local = day * DAY + seconds
-    let offset = match zone.resolve_local(local) {
+    let offset = match zone.rules.resolve_local(local) {
         .Unique(info) => info.offset_secs,
         .Ambiguous { earlier, .. } => earlier.offset_secs,
         .Gap { before, .. } => before.offset_secs,
@@ -46,8 +36,8 @@ fn floor_day(seconds: i64) -> i64 {
     if seconds >= 0 { seconds / DAY } else { (seconds + 1) / DAY - 1 }
 }
 
-fn local_day(zone: time.TimeZone, instant: i64) -> i64 {
-    floor_day(instant + zone.offset_at(instant).offset_secs.to_i64())
+fn local_day(zone: Zone, instant: i64) -> i64 {
+    floor_day(instant + zone.rules.offset_at(instant).offset_secs.to_i64())
 }
 
 fn digits(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
@@ -59,17 +49,17 @@ fn iso(seconds: i64) -> str {
     "${date}T${digits(clock / 3600)}:${digits(clock / 60 % 60)}:${digits(clock % 60)}"
 }
 
-fn local_time(zone: time.TimeZone, name: str, instant: i64) -> str {
-    let offset = zone.offset_at(instant).offset_secs.to_i64()
+fn local_time(zone: Zone, instant: i64) -> str {
+    let offset = zone.rules.offset_at(instant).offset_secs.to_i64()
     let sign = if offset < 0 { "-" } else { "+" }
     let n = if offset < 0 { -offset } else { offset }
-    "${iso(instant + offset)}$sign${digits(n / 3600)}:${digits(n / 60 % 60)}[$name]"
+    "${iso(instant + offset)}$sign${digits(n / 3600)}:${digits(n / 60 % 60)}[${zone.name}]"
 }
 
 @derive(Copy)
 struct Window { start: i64, end: i64 }
 
-fn search_window(a: Audience) -> Window needs { std.sys.Fs } fails { FinderError } {
+fn search_window(a: Audience) -> Window needs { Zones } fails { FinderError } {
     let r = a.request
     if a.required_count == 0 {
         fail search_error("search requires at least one required participant", [field("participants")])
@@ -94,7 +84,7 @@ fn search_window(a: Audience) -> Window needs { std.sys.Fs } fails { FinderError
     if first > last || last - first > 30 {
         fail search_error("search dates must span 0 through 30 days", [field("endDate")])
     }
-    let zone = zone_for(r.time_zone.clone().unwrap_or(""))?
+    let zone = Zones.lookup(r.time_zone.clone().unwrap_or(""))?
     Window { start: wall(zone, first, 0), end: wall(zone, last + 1, 0) }
 }
 
@@ -107,7 +97,7 @@ fn validate_hours(hours: Hours) fails { FinderError } {
     }
 }
 
-fn local_days(zone: time.TimeZone, hours: Hours, window: Window) -> Vec<meetings.Day> fails { FinderError } {
+fn local_days(zone: Zone, hours: Hours, window: Window) -> Vec<meetings.Day> fails { FinderError } {
     let days: Vec<meetings.Day> = []
     let first = local_day(zone, window.start)
     let last = local_day(zone, window.end)

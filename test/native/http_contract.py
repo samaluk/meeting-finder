@@ -53,7 +53,7 @@ class LocalAPI(unittest.TestCase):
             conn.close()
 
     def test_contract(self):
-        for name in ("weighted", "gap", "blocked", "fold", "team"):
+        for name in ("weighted", "gap", "blocked", "fold", "team", "zones"):
             path = ROOT / "requests" / f"{name}.json"
             expected = json.loads((ROOT / "expected" / path.name).read_text())
             for route, body in (

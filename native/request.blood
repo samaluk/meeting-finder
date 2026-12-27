@@ -162,12 +162,12 @@ fn has_null(value: std.json.Value) -> bool {
     }
 }
 
-fn validate_request(raw: Request, searching: bool) -> Request needs { std.sys.Fs } fails { FinderError } {
+fn validate_request(raw: Request, searching: bool) -> Request needs { Zones } fails { FinderError } {
     let r = raw.clone()
     if r.group_aliases is .Some(value) { r.group_aliases = .Some(aliases(value)?) }
     if r.start_date is .Some(date) { let _ = day_number(date)? }
     if r.end_date is .Some(date) { let _ = day_number(date)? }
-    if r.time_zone is .Some(zone) { let _ = zone_for(zone)? }
+    if r.time_zone is .Some(zone) { let _ = Zones.lookup(zone)? }
     if searching {
         if r.start_date.is_none() || r.end_date.is_none() || r.time_zone.is_none() || r.duration_minutes.is_none() {
             fail invalid_request()
@@ -197,12 +197,12 @@ fn validate_request(raw: Request, searching: bool) -> Request needs { std.sys.Fs
     if r.participant_defaults is .Some(d) {
         check_rule(d.attendance_rule)?
         if d.working_hours is .Some(hours) { validate_hours(hours)? }
-        if d.time_zone is .Some(zone) { let _ = zone_for(zone)? }
+        if d.time_zone is .Some(zone) { let _ = Zones.lookup(zone)? }
     }
     for p in participants {
         check_policy(p.policy)?
         if p.working_hours is .Some(hours) { validate_hours(hours)? }
-        if p.time_zone is .Some(zone) { let _ = zone_for(zone)? }
+        if p.time_zone is .Some(zone) { let _ = Zones.lookup(zone)? }
         if p.calendar_ids is .Some(ids) {
             if ids.is_empty() || ids.len() > 10 || ids.any({ id => id.trim() == "" }) { fail invalid_request() }
         }

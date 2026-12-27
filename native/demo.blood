@@ -33,9 +33,9 @@ fn demo_hour(id: str) -> i64 {
     if odd { 15 } else { 10 }
 }
 
-layer DemoCalendar: CalendarAvailability needs { std.sys.Fs } {
+layer DemoCalendar: CalendarAvailability needs { Zones } {
     fn query(ids: Vec<str>, range: Window) -> Coverage fails { FinderError } {
-        let zone = zone_for(HOME_ZONE)?
+        let zone = Zones.lookup(HOME_ZONE)?
         let day = local_day(zone, range.start)
         let calendars: Vec<Calendar> = []
         for id in ids {

@@ -28,7 +28,7 @@ struct Resolution {
 @derive(std.Json)
 struct Outcome { mode: str, @std.Json(flatten: true) result: SearchResult }
 
-fn command(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } fails { FinderError } {
+fn command(args: Vec<str>) -> str needs { Zones, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } fails { FinderError } {
     if args.is_empty() || args.contains("--help") || args.contains("-h") || args[0] == "help" { return HELP.clone() }
     let opts = arguments(args)?
     if args[0] == "init" { return std.json.encode<Request>(initial(opts.demo)?) }
@@ -57,7 +57,7 @@ fn command(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Clo
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } {
     let status: u8 = 0
-    let output = try { command(std.os.args())? } catch {
+    let output = try { provide { SystemZones } { command(std.os.args())? } } catch {
         err => {
             status = 1
             std.json.encode<FinderError>(err)

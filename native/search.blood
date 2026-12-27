@@ -57,7 +57,7 @@ fn snapshot(ids: Vec<str>, window: Window, buffer: i64) -> Snapshot
 }
 
 fn search(a: Audience) -> SearchResult
-    needs { CalendarAvailability, std.sys.Fs, std.sys.Clock } fails { FinderError }
+    needs { CalendarAvailability, Zones, std.sys.Clock } fails { FinderError }
 {
     let window = search_window(a)?
     let r = a.request
@@ -80,10 +80,10 @@ fn search(a: Audience) -> SearchResult
         else if now / SECOND >= window.end { length }
         else { now - window.start * SECOND }
     let participants: Vec<meetings.Participant> = []
-    let zones: Vec<time.TimeZone> = []
+    let zones: Vec<Zone> = []
     for i in 0..a.total {
         let p = a.participants[i]
-        let zone = zone_for(p.time_zone)?
+        let zone = Zones.lookup(p.time_zone)?
         participants.push(meetings.Participant {
             required: p.required, weight: p.weight, rule: p.attendance_rule,
             unknown: calendars.errors.any({ e => p.calendar_ids.contains(e.calendar_id) }),

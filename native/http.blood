@@ -32,7 +32,7 @@ fn query_value(req: http.Request, key: str) -> Option<str> fails { FinderError }
 }
 
 fn dispatch(req: http.Request, prepared: Option<Request>) -> http.Response
-    needs { std.sys.Fs, std.sys.Clock, Directory, CalendarAvailability } fails { FinderError }
+    needs { Zones, std.sys.Clock, Directory, CalendarAvailability } fails { FinderError }
 {
     if req.match_status == 405 {
         return problem(405, invalid("Method Not Allowed", "Use ${req.allow} for this route")).with_header("Allow", req.allow)
@@ -74,7 +74,7 @@ fn dispatch(req: http.Request, prepared: Option<Request>) -> http.Response
 }
 
 layer LocalApi(port: u16, prepared: Option<Request>): http.App
-    needs { std.sys.Fs, std.sys.Clock, Directory, CalendarAvailability }
+    needs { Zones, std.sys.Clock, Directory, CalendarAvailability }
 {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         for prefix in ["/api", "/api/v1"] {
@@ -101,7 +101,7 @@ layer LocalApi(port: u16, prepared: Option<Request>): http.App
     }
 }
 
-fn serve(opts: Arguments) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } fails { FinderError } {
+fn serve(opts: Arguments) needs { Zones, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } fails { FinderError } {
     let port: i64 = 4310
     for flag in opts.flags {
         if flag.key != "--port" { fail invalid("Unsupported option: ${flag.key}", "Use --port or --config") }
