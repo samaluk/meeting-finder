@@ -1,0 +1,130 @@
+namespace finder
+
+@derive(std.Json)
+struct Problem {
+    @std.Json(rename: "type") kind: str,
+    title: str,
+    status: u16,
+    @std.Json(flatten: true) error: FinderError,
+}
+
+fn problem(status: u16, error: FinderError) -> http.Response {
+    let body = Problem { kind: "about:blank", status, title: error.detail.clone(), error: error.clone() }
+    let answer = http.Response.json<Problem>(status, body)
+    answer.content_type = "application/problem+json"
+    answer
+}
+
+fn reject(status: u16, detail: str) -> http.Response {
+    problem(status, invalid(detail, "Correct the request"))
+}
+
+@derive(std.Json)
+struct ConfigResponse { mode: str, request: Request }
+
+fn query_value(req: http.Request, key: str) -> Option<str> fails { FinderError } {
+    let query = try { std.bytes.to_str(req.query())? } catch { _ => fail invalid_request() }
+    for item in query.split("&") {
+        let parts = item.split("=")
+        if parts.len() == 2 && parts[0] == key { return .Some(parts[1].clone()) }
+    }
+    .None
+}
+
+fn dispatch(req: http.Request, prepared: Option<Request>) -> http.Response
+    needs { std.sys.Fs, std.sys.Clock, Directory, CalendarAvailability } fails { FinderError }
+{
+    if req.match_status == 405 {
+        return problem(405, invalid("Method Not Allowed", "Use ${req.allow} for this route")).with_header("Allow", req.allow)
+    }
+    if req.route_id == http.NO_ROUTE { return reject(404, "Route not found") }
+    let route = if req.route_id > 4 { req.route_id - 4 } else { req.route_id }
+    let mode = query_value(req, "mode")?.unwrap_or("demo")
+    if route == 3 || route == 4 {
+        if mode != "demo" { return reject(400, "Only demo mode is available") }
+        if route == 3 {
+            let kind = query_value(req, "kind")?.unwrap_or("")
+            let name = match kind {
+                "contact_group" => "contacts",
+                "chat_space" => "spaces",
+                _ => return reject(400, "Unknown source kind"),
+            }
+            return http.Response.json<Sources>(200, demo_sources(name)?)
+        }
+        let request = if prepared is .Some(config) { config.clone() } else { initial(true)? }
+        return http.Response.json<ConfigResponse>(200, ConfigResponse { mode, request })
+    }
+    let media = req.header("content-type").unwrap_or("").split(";")
+    if media[0].trim().lower() != "application/json" { return reject(415, "Content-Type must be application/json") }
+    let bytes = req.body_bytes()
+    if bytes.len > MAX_INPUT { return reject(413, "Request body is too large") }
+    let doc = try { std.json.decode_bytes<std.json.Value>(bytes)? } catch { std.json.Bad { .. } => return reject(400, "Invalid JSON") }
+    let explicit: Option<std.json.Value> = try { doc.get("mode")? }
+    if explicit is .Some(value) {
+        if !(value is .Str { value: "demo" }) { return reject(400, "Only demo mode is available") }
+    } else if mode != "demo" { return reject(400, "Only demo mode is available") }
+    let wrapped: Option<std.json.Value> = try { doc.get("request")? }
+    let input = if wrapped is .Some(value) {
+        decode_request(std.json.encode<std.json.Value>(value))?
+    } else { decode_request(bytes)? }
+    let searching = route == 2
+    let audience = resolve(validate_request(input, searching)?)?
+    if searching { return http.Response.json<Outcome>(200, Outcome { mode: "demo", result: search(audience)? }) }
+    http.Response.json<Resolution>(200, Resolution { mode: "demo", audience })
+}
+
+layer LocalApi(port: u16, prepared: Option<Request>): http.App
+    needs { std.sys.Fs, std.sys.Clock, Directory, CalendarAvailability }
+{
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        for prefix in ["/api", "/api/v1"] {
+            let base: u32 = if prefix == "/api" { 4 } else { 0 }
+            b.add(.Post, "$prefix/resolve", base + 1)?
+            b.add(.Post, "$prefix/search", base + 2)?
+            b.add(.Get, "$prefix/sources", base + 3)?
+        }
+        b.add(.Get, "/api/v1/config", 4)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        let host = req.header("host").unwrap_or("")
+        if host != "127.0.0.1:$port" && host != "localhost:$port" {
+            return reject(403, "Host is not allowed")
+        }
+        if req.header("origin") is .Some(origin) && origin != "http://$host" {
+            return reject(403, "Origin is not allowed")
+        }
+        let answer = try { dispatch(req, prepared)? } catch {
+            err => problem(if err.category == "provider" { 502 } else { 400 }, err),
+        }
+        answer.with_header("X-Content-Type-Options", "nosniff").with_header("Cache-Control", "no-store")
+    }
+}
+
+fn serve(opts: Arguments) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } fails { FinderError } {
+    let port: i64 = 4310
+    for flag in opts.flags {
+        if flag.key != "--port" { fail invalid("Unsupported option: ${flag.key}", "Use --port or --config") }
+        port = number(flag.value)?
+    }
+    if port < 0 || port > 65535 { fail invalid("Invalid server port", "Use an integer from 0 through 65535") }
+    let prepared: Option<Request> = .None
+    if opts.path != "" {
+        let data = read_config(opts.path)?
+        prepared = .Some(validate_request(decode_request(data.view_of())?, false)?)
+    }
+    try {
+        let listener = http.listen(port.to_u16())?
+        defer { std.sys.Net.close(move listener) ?? () }
+        let bound = std.sys.Net.local_port(listener)?
+        let signals = std.sys.Signals.open([.Int, .Term])?
+        defer signals.close() ?? ()
+        provide { DemoDirectory, DemoCalendar, LocalApi(bound, prepared) } {
+            let options = http.ServeOptions { config: http.Config { max_body: MAX_INPUT + 1 } }
+            std.sys.Stdio.eprintln("meeting-finder listening on http://127.0.0.1:$bound")
+            http.serve_on_signals(listener, signals, options, { _ => .Continue })?
+        }
+    } catch {
+        _ => fail invalid("Unable to serve the local API", "Check the port and try again"),
+    }
+}

@@ -1,6 +1,6 @@
 namespace finder
 
-const HELP: str = "meeting-finder — simulated, read-only meeting times\n\n  init [--demo]\n  sources spaces|contacts --demo\n  resolve [file|-] [--config file] --demo\n  search [file|-] [--config file] --demo [--text]\n\nSources: --person, --people, --space, --group, --contacts, --emails and --optional-*\nOverrides: --optional id[=weight], --required id[=weight]\nRules: --start-date, --end-date, --timezone, --duration, --step, --buffer, --min-attendance, --max-results"
+const HELP: str = "meeting-finder — simulated, read-only meeting times\n\n  serve --demo [--port number] [--config file]\n  init [--demo]\n  sources spaces|contacts --demo\n  resolve [file|-] [--config file] --demo\n  search [file|-] [--config file] --demo [--text]\n\nSources: --person, --people, --space, --group, --contacts, --emails and --optional-*\nOverrides: --optional id[=weight], --required id[=weight]\nRules: --start-date, --end-date, --timezone, --duration, --step, --buffer, --min-attendance, --max-results"
 
 struct Flag { key: str, value: str }
 struct Arguments {

@@ -79,6 +79,7 @@ case "$1" in
     "$BLOOD" test --engine vm
     native "$OUT/meeting-finder"
     python3 "$ROOT/test/native/parity.py" "$OUT/meeting-finder"
+    python3 "$ROOT/test/native/http_contract.py" "$OUT/meeting-finder"
     build
     cmp "$OUT/wasm.generated.ts" "$ENGINE/wasm.generated.ts" || {
       printf 'The committed engine does not match its sources. Run %s build.\n' "$0" >&2
