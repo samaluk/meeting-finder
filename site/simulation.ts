@@ -1,5 +1,3 @@
-import { SITE_WASM_BASE64 } from "./wasm.generated.js";
-
 type Action = { kind: string; index?: number; value?: string };
 interface Page {
   readonly model: { readonly preset: string };
@@ -27,8 +25,10 @@ const isPage = (value: unknown): value is Page =>
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const module = WebAssembly.compile(
-  Uint8Array.from(atob(SITE_WASM_BASE64), (character) => character.charCodeAt(0)),
+const module = import("./wasm.generated.js").then(({ SITE_WASM_BASE64 }) =>
+  WebAssembly.compile(
+    Uint8Array.from(atob(SITE_WASM_BASE64), (character) => character.charCodeAt(0)),
+  ),
 );
 
 export const render = async (action: Action, model: unknown = {}): Promise<Page> => {

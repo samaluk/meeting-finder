@@ -5,12 +5,25 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SITE_WASM_BASE64 } from "../../site/wasm.generated.js";
 
+import { EDITOR_WASM_BASE64 } from "../../web/assets/editor.generated.js";
+
 const binary = resolve(process.argv[2] || "dist/meeting-finder");
-const module = new WebAssembly.Module(Buffer.from(SITE_WASM_BASE64, "base64"));
-assert.deepEqual(WebAssembly.Module.imports(module), []);
+const modules = {
+  finder_site: new WebAssembly.Module(Buffer.from(SITE_WASM_BASE64, "base64")),
+  finder_editor: new WebAssembly.Module(Buffer.from(EDITOR_WASM_BASE64, "base64")),
+};
+for (const [name, wasm] of Object.entries(modules)) {
+  assert.deepEqual(WebAssembly.Module.imports(wasm), []);
+  assert.deepEqual(
+    WebAssembly.Module.exports(wasm)
+      .filter((e) => e.name.startsWith("finder_"))
+      .map((e) => e.name),
+    [name],
+  );
+}
 const fixture = (name) => JSON.parse(readFileSync(fileURLToPath(new URL(name, import.meta.url))));
 function run(name, event) {
-  const api = new WebAssembly.Instance(module).exports;
+  const api = new WebAssembly.Instance(modules[name]).exports;
   api.__wasm_call_ctors();
   const input = Buffer.from(JSON.stringify(event));
   const i = api.blood_alloc(input.length, 16),

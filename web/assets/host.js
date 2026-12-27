@@ -1,8 +1,8 @@
-import { SITE_WASM_BASE64 } from "../../site/wasm.generated.js";
+import { EDITOR_WASM_BASE64 } from "./editor.generated.js";
 
 const root = document.getElementById("root");
 const module = await WebAssembly.compile(
-  Uint8Array.from(atob(SITE_WASM_BASE64), (c) => c.charCodeAt(0)),
+  Uint8Array.from(atob(EDITOR_WASM_BASE64), (c) => c.charCodeAt(0)),
 );
 let model = {};
 let controller;

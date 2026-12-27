@@ -260,7 +260,6 @@ fn screen(event: BrowserEvent) -> Screen {
     Screen { model, effect, html }
 }
 
-@export("finder_editor")
 pub fn render_editor(request: [u8], mut response: [u8]) -> u64 {
     let text = try {
         let event = std.json.decode_bytes<BrowserEvent>(request)?

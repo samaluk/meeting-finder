@@ -142,7 +142,6 @@ fn interact(event: Event) -> Page fails { FinderError } {
     }
 }
 
-@export("finder_site")
 pub fn render_site(request: [u8], mut response: [u8]) -> u64 {
     let text = try {
         let event = std.json.decode_bytes<Event>(request)?
@@ -155,5 +154,3 @@ pub fn render_site(request: [u8], mut response: [u8]) -> u64 {
     if bytes.len() <= response.len() { let _ = std.slice.copy_bytes(mut response, bytes) }
     bytes.len()
 }
-
-pub fn site_root() -> u64 { 0 }

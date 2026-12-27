@@ -14,7 +14,7 @@ assets = {
     "EDITOR_HTML": web / "editor.html",
     "EDITOR_JS": web / "assets/host.js",
     "EDITOR_CSS": web / "assets/style.css",
-    "BROWSER_MODULE": root / "site/wasm.generated.js",
+    "BROWSER_MODULE": web / "assets/editor.generated.js",
 }
 source = ["namespace finder"]
 for key, path in assets.items():

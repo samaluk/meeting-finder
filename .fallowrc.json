@@ -47,11 +47,11 @@
     "rules": [
       {
         "from": "editor",
-        "allow": ["site-simulation"]
+        "allow": []
       },
       {
         "from": "tests",
-        "allow": ["site-simulation"]
+        "allow": ["site-simulation", "editor"]
       },
       {
         "from": "tooling",

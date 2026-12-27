@@ -18,13 +18,18 @@ engine_mise() {
     MISE_TRUSTED_CONFIG_PATHS="$ENGINE/toolchain" MISE_LOCKED=1 mise -C "$ENGINE/toolchain" "$@"
 }
 
-site() (
-  cd "$ROOT/native"
-  BLOOD_CC="$WASI/bin/clang" BLOOD_WASM_LD="$WASI/bin/wasm-ld" "$BLOOD" build finder.site_root \
-    --emit cdylib --opt z --target wasm32-unknown-unknown -o "$OUT/site.wasm" >&2
-  printf 'export const SITE_WASM_BASE64 =\n  "%s";\n' \
-    "$(base64 <"$OUT/site.wasm" | tr -d '\n')" >"$OUT/site.generated.js"
+browser() (
+  cd "$ROOT/browser/$1"
+  BLOOD_CC="$WASI/bin/clang" BLOOD_WASM_LD="$WASI/bin/wasm-ld" "$BLOOD" build "$1.root" \
+    --emit cdylib --opt z --target wasm32-unknown-unknown -o "$OUT/$1.wasm" >&2
+  printf 'export const %s_WASM_BASE64 =\n  "%s";\n' "$2" \
+    "$(base64 <"$OUT/$1.wasm" | tr -d '\n')" >"$OUT/$1.generated.js"
 )
+
+browsers() {
+  browser landing SITE
+  browser editor EDITOR
+}
 
 native() (
   cd "$ROOT/native"
@@ -68,8 +73,10 @@ if [ ! -d "$ROOT/.blood/pkgs" ] || [ "$ROOT/package.lock" -nt "$ROOT/.blood/pkgs
 fi
 case "$1" in
   site)
-    site
-    cp "$OUT/site.generated.js" "$ROOT/site/wasm.generated.js"
+    browsers
+    cp "$OUT/landing.generated.js" "$ROOT/site/wasm.generated.js"
+    cp "$OUT/editor.generated.js" "$ROOT/web/assets/editor.generated.js"
+    python3 "$ROOT/scripts/assets.py"
     ;;
   build | native | install)
     mkdir -p "$ROOT/dist"
@@ -91,8 +98,12 @@ case "$1" in
     python3 "$ROOT/test/native/http_contract.py" "$OUT/meeting-finder"
     python3 "$ROOT/test/native/gws_contract.py" "$OUT/meeting-finder"
     node "$ROOT/test/native/browser.mjs" "$OUT/meeting-finder"
-    site
-    cmp "$OUT/site.generated.js" "$ROOT/site/wasm.generated.js" || {
+    browsers
+    cmp "$OUT/editor.generated.js" "$ROOT/web/assets/editor.generated.js" || {
+      printf 'The editor is stale. Run %s site.\n' "$0" >&2
+      exit 1
+    }
+    cmp "$OUT/landing.generated.js" "$ROOT/site/wasm.generated.js" || {
       printf 'The static demo is stale. Run %s site.\n' "$0" >&2
       exit 1
     }
