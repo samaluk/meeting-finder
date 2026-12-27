@@ -1,0 +1,63 @@
+namespace finder
+
+fn property(obj: std.json.Value, key: str) -> Option<str> {
+    let value: Option<std.json.Value> = try { obj.get(key)? }
+    if value is .Some(.Str { value: s }) && s != "" { return .Some(s.clone()) }
+    .None
+}
+
+fn nested(obj: std.json.Value, key: str) -> std.json.Value { obj.get(key) ?? .Null }
+
+fn list_field(obj: std.json.Value, key: str, detail: str) -> Vec<std.json.Value> fails { FinderError } {
+    let .List { items } = nested(obj, key) else { fail bad_response(detail) }
+    [items.get(i).clone() for i in 0..items.len()]
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct ListingQuery {
+    page_size: u64 = 1000,
+    @std.Json(omit_empty: true) page_token: Option<str> = .None,
+    @std.Json(omit_empty: true) parent: Option<str> = .None,
+}
+
+fn pages(op: Read, parent: Option<str>) -> Vec<std.json.Value> needs { Gws } fails { FinderError } {
+    let (field_name, detail) = match op {
+        .Spaces => ("spaces", "gws Chat spaces response is malformed"),
+        .Contacts => ("contactGroups", "gws contact groups response is malformed"),
+        .Members => ("memberships", "gws Chat memberships response is malformed"),
+        _ => fail bad_response("Unsupported directory source kind"),
+    }
+    let query = ListingQuery { parent: parent.clone() }
+    let tokens: Vec<str> = []
+    let result: Vec<std.json.Value> = []
+    for _ in 0..100 {
+        let doc = Gws.read(op, std.json.encode<ListingQuery>(query), "")?
+        for item in list_field(doc, field_name, detail)? { result.push(item.clone()) }
+        let token = nested(doc, "nextPageToken")
+        if token is .Null { return result }
+        let .Str { value: key } = token else { fail bad_response("gws pagination token is malformed") }
+        if key == "" { fail bad_response("gws pagination token is malformed") }
+        if tokens.contains(key) { fail unavailable("gws pagination repeated a page token; source is incomplete") }
+        tokens.push(key.clone())
+        query.page_token = .Some(key.clone())
+    }
+    fail unavailable("gws pagination exceeded 100 pages; source is incomplete")
+}
+
+fn list_sources(kind: str) -> Vec<Listing> needs { Gws } fails { FinderError } {
+    let chat = kind == "chat_space"
+    let op: Read = if chat { .Spaces } else { .Contacts }
+    let sources: Vec<Listing> = []
+    for item in pages(op, .None)? {
+        let .Some(id) = property(item, if chat { "name" } else { "resourceName" }) else { continue }
+        let name = property(item, if chat { "displayName" } else { "name" })
+        sources.push(Listing { id, name, kind: kind.clone() })
+    }
+    sources
+}
+
+fn live_sources(name: str) -> Sources needs { Gws } fails { FinderError } {
+    let kind = source_kind(name)?
+    Sources { mode: "live", sources: list_sources(kind)?, kind }
+}

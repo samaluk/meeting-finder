@@ -54,16 +54,21 @@ layer DemoCalendar: CalendarAvailability needs { Zones } {
 }
 
 @derive(std.Json)
-struct Listing { id: str, name: str, kind: str }
+struct Listing { id: str, @std.Json(omit_empty: true) name: Option<str>, kind: str }
 
 @derive(std.Json)
 struct Sources { mode: str, kind: str, sources: Vec<Listing> }
 
-fn demo_sources(name: str) -> Sources fails { FinderError } {
-    let (kind, id) = match name {
-        "contacts" => ("contact_group", "demo-label"),
-        "" | "spaces" => ("chat_space", "spaces/example"),
+fn source_kind(name: str) -> str fails { FinderError } {
+    match name {
+        "contacts" => "contact_group",
+        "" | "spaces" => "chat_space",
         _ => fail invalid("Unknown source kind: $name", "Use spaces or contacts"),
     }
-    Sources { mode: "demo", kind: kind.clone(), sources: [Listing { id: id.clone(), name: id, kind }] }
+}
+
+fn demo_sources(name: str) -> Sources fails { FinderError } {
+    let kind = source_kind(name)?
+    let id = if kind == "contact_group" { "demo-label" } else { "spaces/example" }
+    Sources { mode: "demo", kind: kind.clone(), sources: [Listing { id: id.clone(), name: .Some(id), kind }] }
 }

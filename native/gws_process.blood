@@ -1,0 +1,178 @@
+namespace finder
+
+const STREAM_LIMIT: u64 = 10485760
+
+fn unavailable(detail: str, resolution: str = "Check gws authentication and provider access") -> FinderError {
+    FinderError { code: "provider_unavailable", category: "provider", detail: detail.clone(), resolution: resolution.clone(), issues: [] }
+}
+
+fn bad_response(detail: str) -> FinderError {
+    FinderError {
+        code: "provider_response_invalid", category: "provider", detail: detail.clone(),
+        resolution: "Check the gws response and provider API version", issues: [],
+    }
+}
+
+@derive(Copy)
+enum Read {
+    Primary,
+    FreeBusy,
+    Spaces,
+    Members,
+    Contacts,
+    ContactGroup,
+    People,
+}
+
+fn Read.argv(op: Read) -> Vec<str> {
+    match op {
+        .Primary => ["calendar", "calendars", "get"],
+        .FreeBusy => ["calendar", "freebusy", "query"],
+        .Spaces => ["chat", "spaces", "list"],
+        .Members => ["chat", "spaces", "members", "list"],
+        .Contacts => ["people", "contactGroups", "list"],
+        .ContactGroup => ["people", "contactGroups", "get"],
+        .People => ["people", "people", "getBatchGet"],
+    }
+}
+
+service Gws {
+    fn read(op: Read, params: str, body: str) -> std.json.Value fails { FinderError };
+}
+
+service Cancellation {
+    fn check() fails { FinderError };
+}
+
+fn cancelled() -> FinderError { unavailable("Operation cancelled", "Retry when ready") }
+
+layer Interrupt(watcher: view std.sys.SignalWatcher): Cancellation needs { std.sys.Signals } {
+    fn check() fails { FinderError } {
+        let signal = try { std.sys.Signals.try_recv(watcher)? } catch { _ => fail cancelled() }
+        if signal.is_some() { fail cancelled() }
+    }
+}
+
+struct Limits { timeout: u64, retries: u64, base_ms: u64 }
+
+fn setting(name: str, low: u64, high: u64, fallback: u64) -> u64 needs { std.sys.Env } fails { FinderError } {
+    let .Some(raw) = std.sys.Env.var(name) else { return fallback }
+    let n: Option<u64> = try { std.num.parse_u64(raw)? }
+    if n is .Some(value) && value >= low && value <= high { return value }
+    let err = invalid("$name is outside the supported range", "Set $name between $low and $high")
+    err.issues.push(Issue { path: [field("config"), field(name)], message: "must be between $low and $high" })
+    fail err
+}
+
+fn provider_limits() -> Limits needs { std.sys.Env } fails { FinderError } {
+    let _ = setting("MEETING_FINDER_PROVIDER_CONCURRENCY", 1, 20, 2)?
+    Limits {
+        timeout: setting("MEETING_FINDER_GWS_TIMEOUT_MS", 100, 300000, 60000)? * 1000000,
+        retries: setting("MEETING_FINDER_PROVIDER_RETRIES", 0, 5, 2)?,
+        base_ms: setting("MEETING_FINDER_PROVIDER_RETRY_BASE_MS", 1, 30000, 100)?,
+    }
+}
+
+struct Output { code: u8, stdout: std.bytes.Bytes, stderr: std.bytes.Bytes }
+
+fn stream_read(mut child: std.sys.IoChild, mut bytes: std.bytes.Bytes, stdout: bool) -> bool
+    fails { FinderError, std.sys.IoError }
+{
+    let n = try {
+        if stdout { child.read_stdout_within(mut bytes, 0)? } else { child.read_stderr_within(mut bytes, 0)? }
+    } catch {
+        std.sys.IoError { kind: .TimedOut, .. } => return true,
+        err => fail err,
+    }
+    if bytes.len() > STREAM_LIMIT { fail bad_response("gws output exceeded the 10 MiB stream limit") }
+    n != 0
+}
+
+fn capture(cmd: std.sys.Command) -> Output
+    needs { std.sys.Process, std.sys.Clock, Cancellation } fails { FinderError, std.sys.IoError }
+{
+    Cancellation.check()?
+    let started = std.sys.Clock.now()
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    defer child.abort()
+    child.close_stdin()
+    let stdout = std.bytes.Bytes.new()
+    let stderr = std.bytes.Bytes.new()
+    let out_open = true
+    let err_open = true
+    loop {
+        Cancellation.check()?
+        if std.sys.Clock.now() - started >= cmd.timeout_ns { fail unavailable("gws process timed out") }
+        let before = stdout.len() + stderr.len()
+        if out_open { out_open = stream_read(mut child, mut stdout, true)? }
+        if err_open { err_open = stream_read(mut child, mut stderr, false)? }
+        if !out_open && !err_open && child.try_wait()? is .Some(status) {
+            let code = if status is .Code { code: n } { n } else { 1u8 }
+            return Output { code, stdout, stderr }
+        }
+        if stdout.len() + stderr.len() == before { std.time.sleep(std.time.millis(2)) }
+    }
+}
+
+enum Failure { Auth, Denied, Transient, Other }
+
+fn classify(code: u8, stderr: std.bytes.Bytes) -> Failure {
+    let text = (stderr.to_str() ?? "").lower()
+    if code == 2 { return .Auth }
+    for s in ["401", "unauthorized", "unauthorised", "invalid credential", "authentication failed", "invalid_grant", "invalid_token"] {
+        if text.contains(s) { return .Auth }
+    }
+    for s in ["403", "permission denied", "access denied", "forbidden", "insufficient"] {
+        if text.contains(s) { return .Denied }
+    }
+    for s in ["429", "500", "502", "503", "504", "temporarily unavailable", "resource_exhausted", "resource exhausted", "deadline exceeded", "timed out", "timeout"] {
+        if text.contains(s) { return .Transient }
+    }
+    .Other
+}
+
+fn wait_retry(ms: u64) needs { std.sys.Clock, Cancellation } fails { FinderError } {
+    let start = std.sys.Clock.now()
+    let delay = ms * 500000 + start % (ms * 1000000)
+    while std.sys.Clock.now() - start < delay {
+        Cancellation.check()?
+        std.time.sleep(std.time.millis(5))
+    }
+}
+
+layer LocalGws(limits: Limits): Gws needs { std.sys.Process, std.sys.Clock, Cancellation } {
+    fn read(op: Read, params: str, body: str) -> std.json.Value fails { FinderError } {
+        let cmd = std.sys.command("gws")
+        cmd.args = op.argv()
+        cmd.args.push("--params")
+        cmd.args.push(params.clone())
+        if op is .FreeBusy {
+            cmd.args.push("--json")
+            cmd.args.push(body.clone())
+        }
+        cmd.timeout_ns = limits.timeout
+        let delay = limits.base_ms
+        for attempt in 0..(limits.retries + 1) {
+            let output = try { capture(cmd)? } catch {
+                std.sys.IoError { kind: .TimedOut, .. } => fail unavailable("gws process timed out"),
+                std.sys.IoError { .. } => fail unavailable("Unable to start or read the gws process"),
+                err => fail err,
+            }
+            if output.code == 0 {
+                return try { std.json.decode_bytes<std.json.Value>(output.stdout.view_of())? }
+                    catch { _ => fail bad_response("gws returned malformed JSON") }
+            }
+            match classify(output.code, output.stderr) {
+                .Auth => fail unavailable("gws authentication failed", "Run gws auth status in the same shell and account context; renew authorization only if that check requires it"),
+                .Denied => fail unavailable("gws access was denied", "Check the selected gws account, resource access and granted read scopes"),
+                .Other => fail unavailable("gws command failed", "Check gws installation, authentication status and provider access locally"),
+                .Transient => {
+                    if attempt == limits.retries { break }
+                    wait_retry(delay)?
+                    delay *= 2
+                },
+            }
+        }
+        fail unavailable("gws is temporarily unavailable", "Retry the request")
+    }
+}

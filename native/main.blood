@@ -28,11 +28,19 @@ struct Resolution {
 @derive(std.Json)
 struct Outcome { mode: str, @std.Json(flatten: true) result: SearchResult }
 
-fn command(args: Vec<str>) -> str needs { Zones, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } fails { FinderError } {
+fn command(args: Vec<str>) -> str needs { std.sys.Env, std.sys.Process, Zones, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } fails { FinderError } {
     if args.is_empty() || args.contains("--help") || args.contains("-h") || args[0] == "help" { return HELP.clone() }
     let opts = arguments(args)?
     if args[0] == "init" { return std.json.encode<Request>(initial(opts.demo)?) }
-    if !opts.demo { fail invalid("This build supports demo mode only", "Use --demo") }
+    if !opts.demo {
+        let limits = provider_limits()?
+        let signals = try { std.sys.Signals.open([.Int, .Term])? } catch { _ => fail unavailable("Cannot watch for interruption") }
+        defer signals.close() ?? ()
+        provide { Interrupt(signals), LocalGws(limits) } {
+            if args[0] == "sources" { return std.json.encode<Sources>(live_sources(opts.path)?) }
+            fail invalid("This operation requires demo mode", "Use --demo")
+        }
+    }
     if args[0] == "serve" { serve(opts)?; return "" }
     if args[0] == "sources" { return std.json.encode<Sources>(demo_sources(opts.path)?) }
     if args[0] != "resolve" && args[0] != "search" {
@@ -55,7 +63,7 @@ fn command(args: Vec<str>) -> str needs { Zones, std.sys.Fs, std.sys.Stdio, std.
     }
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } {
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } {
     let status: u8 = 0
     let output = try { provide { SystemZones } { command(std.os.args())? } } catch {
         err => {
