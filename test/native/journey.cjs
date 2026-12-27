@@ -86,6 +86,24 @@ const server = spawn(
         assert.equal(await action("copy").count(), 0);
         await action("example").click();
         await page.waitForFunction(() => document.querySelectorAll(".person").length === 21);
+        const big = JSON.parse(fs.readFileSync("test/native/requests/team.json"));
+        delete big.sources;
+        delete big.overrides;
+        big.participants = Array.from({ length: 100 }, (_, i) => ({
+          id: "p" + i + "@example.test",
+          required: i < 3,
+        }));
+        big.maxResults = 12;
+        await action("snapshot").fill(JSON.stringify(big));
+        await action("import").click();
+        await page.waitForFunction(() => document.querySelectorAll(".person").length === 100);
+        await action("search").click();
+        await page.locator(".option").first().waitFor({ timeout: 10000 });
+        assert.equal(await page.locator(".option").count(), 12);
+        await action("filter").click();
+        await page.keyboard.type("p98");
+        assert.equal(await rows.count(), 1);
+        assert.equal(await action("filter").inputValue(), "p98");
         assert.deepEqual(failures, []);
         console.log(
           "passed",
