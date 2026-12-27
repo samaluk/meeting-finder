@@ -41,7 +41,7 @@ class LocalAPI(unittest.TestCase):
             cls.server.stdout.close()
             cls.server.stderr.close()
 
-    def request(self, method, route, status=200, body=None, headers=None):
+    def request(self, method, route, status=200, body=None, headers=None, mime=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         try:
             conn.request(method, route, body, headers or {})
@@ -53,6 +53,9 @@ class LocalAPI(unittest.TestCase):
                 self.assertEqual(response.headers.get_content_type(), "application/problem+json", data[:200])
                 if status == 405:
                     self.assertEqual(response.getheader("Allow"), "POST")
+            if mime:
+                self.assertEqual(response.headers.get_content_type(), mime)
+                return data.decode()
             return json.loads(data)
         finally:
             conn.close()
@@ -77,6 +80,25 @@ class LocalAPI(unittest.TestCase):
         resolution = self.request("POST", "/api/resolve", body=json.dumps(config),
                                   headers={"Content-Type": "application/json"})
         self.assertEqual(resolution["total"], 21)
+
+    def test_agent_workflow(self):
+        contracts = ROOT.parents[1] / "contracts"
+        def command(name):
+            return json.loads(subprocess.check_output([*CLI, name], timeout=10))
+        caps = command("capabilities")
+        self.assertEqual(caps, json.loads((contracts / "capabilities.json").read_text()))
+        self.assertEqual(self.request("GET", "/.well-known/api-catalog")["endpoints"], caps["discovery"])
+        self.assertEqual(command("schema"), self.request("GET", "/schema.json"))
+        for name in ("schema.json", "openapi.json"):
+            self.assertEqual(self.request("GET", "/" + name), json.loads((contracts / name).read_text()))
+        skill = self.request("GET", "/.well-known/agent-skills/index.json")["skills"][0]
+        self.assertEqual(self.request("GET", skill["path"], mime="text/markdown"), (contracts / "SKILL.md").read_text())
+        for path in ("/", "/docs", "/llms.txt"):
+            content = self.request("GET", path, headers={"Accept": "text/markdown"},
+                                   mime="text/plain" if path.endswith(".txt") else "text/markdown")
+            self.assertEqual(content, (contracts / "docs.md").read_text())
+        self.assertIn("Meeting Finder", self.request("GET", "/", mime="text/html"))
+        self.request("GET", "/assets/../schema.json", 404)
 
     def test_private_proxy(self):
         for host in ("finder.example.test:8443", f"127.0.0.1:{self.port}"):

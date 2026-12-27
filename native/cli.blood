@@ -1,6 +1,6 @@
 namespace finder
 
-const HELP: str = "meeting-finder — read-only meeting times\n\n  serve [--demo] [--port number] [--config file] [--proxy-origin https://host:port]\n  init [--demo]\n  sources spaces|contacts [--demo]\n  resolve [file|-] [--config file] [--demo]\n  search [file|-] [--config file] [--demo] [--text]\n\nSources: --person, --people, --space, --group, --contacts, --emails and --optional-*\nOverrides: --optional id[=weight], --required id[=weight]\nRules: --start-date, --end-date, --timezone, --duration, --step, --buffer, --min-attendance, --max-results"
+const HELP: str = "meeting-finder — read-only meeting times\n\n  serve [--demo] [--port number] [--config file] [--proxy-origin https://host:port]\n  schema\n  capabilities\n  init [--demo]\n  sources spaces|contacts [--demo]\n  resolve [file|-] [--config file] [--demo]\n  search [file|-] [--config file] [--demo] [--text]\n\nSources: --person, --people, --space, --group, --contacts, --emails and --optional-*\nOverrides: --optional id[=weight], --required id[=weight]\nRules: --start-date, --end-date, --timezone, --duration, --step, --buffer, --min-attendance, --max-results"
 
 struct Flag { key: str, value: str }
 struct Arguments {
@@ -49,14 +49,7 @@ fn initial(demo: bool) -> Request needs { std.sys.Clock, Zones } fails { FinderE
         step_minutes: .Some(15), buffer_minutes: .Some(10), min_attendance: .Some(1), max_results: .Some(12),
     }
     if demo {
-        r.sources = .Some([
-            Source { kind: "chat_space", reference: "spaces/example", required: .Some(true) },
-            Source { kind: "google_group", reference: "team@example.test", required: .Some(false) },
-        ])
-        r.overrides = .Some([
-            Policy { id: "p2@example.test", required: .Some(true), weight: .Some(10) },
-            Policy { id: "p20@example.test", required: .Some(true) },
-        ])
+        example_sources(mut r)
     } else {
         r.participants = .Some([Explicit { policy: Policy { id: "primary", required: .Some(true), weight: .Some(5) } }])
     }
@@ -133,4 +126,15 @@ fn text_result(result: SearchResult, demo: bool) -> str {
         }
     }
     std.text.join(lines, "\n")
+}
+
+fn example_sources(mut r: Request) {
+    r.sources = .Some([
+        Source { kind: "chat_space", reference: "spaces/example", required: .Some(true) },
+        Source { kind: "google_group", reference: "team@example.test", required: .Some(false) },
+    ])
+    r.overrides = .Some([
+        Policy { id: "p2@example.test", required: .Some(true), weight: .Some(10) },
+        Policy { id: "p20@example.test", required: .Some(true) },
+    ])
 }

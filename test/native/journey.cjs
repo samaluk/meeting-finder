@@ -1,0 +1,104 @@
+const { chromium } = require("playwright-core");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const fs = require("node:fs");
+const { spawn } = require("node:child_process");
+const server = spawn(
+  path.resolve(process.argv[2] || "dist/meeting-finder"),
+  ["serve", "--port", "0", "--demo", "--config", "test/native/requests/team.json"],
+  { env: { PATH: "/nonexistent", HOME: "/nonexistent" } },
+);
+(async () => {
+  const [chunk] = await require("node:events").once(server.stderr, "data");
+  const url = String(chunk).trim().split(" ").pop();
+  console.log(url);
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+  try {
+    for (const width of [1366, 390]) {
+      const page = await browser.newPage({
+        viewport: { width, height: 850 },
+        permissions: ["clipboard-read", "clipboard-write"],
+      });
+      const failures = [];
+      page.setDefaultTimeout(4000);
+      page.on("pageerror", (err) => {
+        failures.push(err);
+        console.error(err);
+      });
+      page.on("console", (msg) => {
+        if (msg.type() === "error") {
+          failures.push(msg.text());
+          console.error(msg.text());
+        }
+      });
+      await page.route("**/*", (route) =>
+        route
+          .request()
+          .url()
+          .startsWith(url + "/")
+          ? route.continue()
+          : route.abort(),
+      );
+      try {
+        await page.goto(url);
+        const action = (k) => page.locator('[data-action="' + k + '"]').first();
+        const rows = page.locator(".person");
+        await rows.first().waitFor();
+        assert.equal(await rows.count(), 21);
+        assert.equal(await page.locator(".option").count(), 0);
+        await action("search").click();
+        await page.locator(".option").first().waitFor();
+        assert.equal(await page.locator(".option[open]").count(), 0);
+        await page.locator(".option summary").first().click();
+        await action("copy").click();
+        const text = await page.evaluate(() => navigator.clipboard.readText());
+        assert.match(text, /Simulated proposal/);
+        assert.match(text, /America\/Santiago/);
+        await action("filter").fill("Person 20");
+        assert.equal(await rows.count(), 1);
+        await page.getByText("All optional", { exact: true }).click();
+        assert.equal(await page.locator(".option").count(), 0);
+        await action("filter").fill("");
+        assert.equal(await page.locator("[data-action=required]:checked").count(), 0);
+        await action("required").check();
+        await action("rule").selectOption("percentage");
+        await action("amount").fill("75");
+        await page.locator("#person-0 summary").click();
+        await action("start").fill("10:00");
+        await page.locator("#snapshot summary").click();
+        const pending = page.waitForEvent("download");
+        await action("download").click();
+        const snapshot = JSON.parse(fs.readFileSync(await (await pending).path()));
+        assert.equal(snapshot.participants.length, 21);
+        assert.equal(snapshot.sources, undefined);
+        assert.equal(snapshot.participants[0].attendanceRule.percent, 75);
+        assert.equal(snapshot.participants[0].workingHours.start, "10:00");
+        const blocked = JSON.parse(fs.readFileSync("test/native/requests/blocked.json"));
+        blocked.participants[0].name = "Álex <img src=x>";
+        await action("snapshot").fill(JSON.stringify(blocked));
+        await action("import").click();
+        await page.waitForFunction(() => document.querySelectorAll(".person").length === 2);
+        await action("filter").fill("alex");
+        assert.equal(await rows.count(), 1);
+        assert.equal(await page.locator("img").count(), 0);
+        await action("search").click();
+        await page.locator(".option.blocked").first().waitFor();
+        assert.equal(await action("copy").count(), 0);
+        await action("example").click();
+        await page.waitForFunction(() => document.querySelectorAll(".person").length === 21);
+        assert.deepEqual(failures, []);
+        console.log(
+          "passed",
+          width,
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        );
+      } catch (e) {
+        console.log((await page.locator("body").innerText()).slice(0, 1300));
+        throw e;
+      }
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+})().finally(() => server.kill());

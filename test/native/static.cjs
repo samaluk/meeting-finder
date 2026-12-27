@@ -1,0 +1,54 @@
+const { chromium } = require("playwright-core");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const fs = require("node:fs");
+const csp = JSON.parse(fs.readFileSync("vercel.json")).headers[0].headers[0].value;
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+  try {
+    for (const width of [1366, 390]) {
+      const page = await browser.newPage({ viewport: { width, height: 850 } });
+      const failures = [];
+      page.on("pageerror", (e) => failures.push(String(e)));
+      page.on("console", (msg) => {
+        if (msg.type() === "error") failures.push(msg.text());
+      });
+      page.setDefaultTimeout(4000);
+      await page.route("**/*", (route) => {
+        const u = new URL(route.request().url());
+        if (u.origin !== "https://meeting.example.test") {
+          failures.push(u.href);
+          return route.abort();
+        }
+        return route.fulfill({
+          path: path.resolve("dist/site", "." + (u.pathname === "/" ? "/index.html" : u.pathname)),
+          headers: { "Content-Security-Policy": csp },
+        });
+      });
+      await page.goto("https://meeting.example.test/");
+      await page.locator(".person-row").first().waitFor();
+      assert.equal(await page.locator("[data-slot]").count(), 72);
+      assert.match(await page.locator("#summary").textContent(), /85.7%/);
+      await page.locator('[data-preset="required"]').click();
+      assert.match(await page.locator("#summary").textContent(), /Blocked/);
+      await page.locator('[data-candidate="1"]').click();
+      assert.equal(await page.locator('[data-candidate="1"]').getAttribute("aria-pressed"), "true");
+      await page.locator('[data-preset="optional"]').click();
+      assert.match(await page.locator("#summary").textContent(), /42.9%/);
+      await page.locator('[data-weight="0"]').fill("7");
+      await page.locator('[data-weight="0"]').press("Tab");
+      await page.locator('[data-rule="2"]').selectOption("start");
+      assert.equal(await page.locator('[data-weight="0"]').inputValue(), "7");
+      await page.locator('[data-required="0"]').uncheck();
+      await page.locator('[data-required="1"]').uncheck();
+      assert.match(await page.locator("#summary").textContent(), /at least one required/);
+      await page.locator('[data-required="0"]').check();
+      assert.match(await page.locator("#summary").textContent(), /coverage/);
+      assert.deepEqual(failures, []);
+      console.log(width, "OK", await page.evaluate(() => document.documentElement.scrollWidth));
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+})();

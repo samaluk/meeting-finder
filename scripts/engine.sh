@@ -67,6 +67,7 @@ fi
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
+python3 "$ROOT/scripts/assets.py"
 cd "$ENGINE/rules"
 if [ ! -d "$ROOT/.blood/pkgs" ] || [ "$ROOT/package.lock" -nt "$ROOT/.blood/pkgs" ]; then
   "$BLOOD" pkg fetch
@@ -86,6 +87,7 @@ case "$1" in
     cp "$OUT/wasm.generated.ts" "$ENGINE/wasm.generated.ts"
     ;;
   check)
+    (cd "$ROOT/native" && "$BLOOD" check && "$BLOOD" lint)
     "$BLOOD" check
     "$BLOOD" lint
     "$BLOOD" test --engine vm
@@ -93,6 +95,7 @@ case "$1" in
     python3 "$ROOT/test/native/parity.py" "$OUT/meeting-finder"
     python3 "$ROOT/test/native/http_contract.py" "$OUT/meeting-finder"
     python3 "$ROOT/test/native/gws_contract.py" "$OUT/meeting-finder"
+    node "$ROOT/test/native/browser.mjs" "$OUT/meeting-finder"
     site
     cmp "$OUT/site.generated.ts" "$ROOT/site/wasm.generated.ts" || {
       printf 'The static demo is stale. Run %s site.\n' "$0" >&2

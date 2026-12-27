@@ -1,0 +1,256 @@
+{
+  "timeZone": "UTC",
+  "audience": {
+    "request": {
+      "startDate": "2030-01-07",
+      "endDate": "2030-01-07",
+      "timeZone": "UTC",
+      "durationMinutes": 60,
+      "stepMinutes": 15,
+      "bufferMinutes": 0,
+      "minAttendance": 1,
+      "maxResults": 3,
+      "participants": [
+        {
+          "attendanceRule": { "type": "full" },
+          "id": "alex@example.test",
+          "name": "Alex",
+          "required": true,
+          "weight": 3,
+          "timeZone": "UTC",
+          "workingHours": { "start": "13:00", "end": "16:00", "days": [1] },
+          "calendarIds": ["alex@example.test"]
+        },
+        {
+          "attendanceRule": { "type": "full" },
+          "id": "blair@example.test",
+          "name": "Blair",
+          "required": true,
+          "weight": 3,
+          "timeZone": "UTC",
+          "workingHours": { "start": "13:00", "end": "16:00", "days": [1] },
+          "calendarIds": ["blair@example.test"]
+        },
+        {
+          "attendanceRule": { "type": "full" },
+          "id": "casey@example.test",
+          "name": "Casey",
+          "required": false,
+          "weight": 4,
+          "timeZone": "UTC",
+          "workingHours": { "start": "13:00", "end": "16:00", "days": [1] },
+          "calendarIds": ["casey@example.test"]
+        },
+        {
+          "attendanceRule": { "type": "full" },
+          "id": "devon@example.test",
+          "name": "Devon",
+          "required": false,
+          "weight": 2,
+          "timeZone": "UTC",
+          "workingHours": { "start": "13:00", "end": "16:00", "days": [1] },
+          "calendarIds": ["devon@example.test"]
+        },
+        {
+          "attendanceRule": { "type": "full" },
+          "id": "ellis@example.test",
+          "name": "Ellis",
+          "required": false,
+          "weight": 1,
+          "timeZone": "UTC",
+          "workingHours": { "start": "13:00", "end": "16:00", "days": [1] },
+          "calendarIds": ["ellis@example.test"]
+        },
+        {
+          "attendanceRule": { "type": "full" },
+          "id": "finley@example.test",
+          "name": "Finley",
+          "required": false,
+          "weight": 1,
+          "timeZone": "UTC",
+          "workingHours": { "start": "13:00", "end": "16:00", "days": [1] },
+          "calendarIds": ["finley@example.test"]
+        }
+      ]
+    },
+    "participants": [
+      {
+        "id": "alex@example.test",
+        "required": true,
+        "weight": 3,
+        "timeZone": "UTC",
+        "workingHours": { "start": "13:00", "end": "16:00", "days": [1] },
+        "calendarIds": ["alex@example.test"],
+        "attendanceRule": { "type": "full" },
+        "memberships": [],
+        "name": "Alex"
+      },
+      {
+        "id": "blair@example.test",
+        "required": true,
+        "weight": 3,
+        "timeZone": "UTC",
+        "workingHours": { "start": "13:00", "end": "16:00", "days": [1] },
+        "calendarIds": ["blair@example.test"],
+        "attendanceRule": { "type": "full" },
+        "memberships": [],
+        "name": "Blair"
+      },
+      {
+        "id": "casey@example.test",
+        "required": false,
+        "weight": 4,
+        "timeZone": "UTC",
+        "workingHours": { "start": "13:00", "end": "16:00", "days": [1] },
+        "calendarIds": ["casey@example.test"],
+        "attendanceRule": { "type": "full" },
+        "memberships": [],
+        "name": "Casey"
+      },
+      {
+        "id": "devon@example.test",
+        "required": false,
+        "weight": 2,
+        "timeZone": "UTC",
+        "workingHours": { "start": "13:00", "end": "16:00", "days": [1] },
+        "calendarIds": ["devon@example.test"],
+        "attendanceRule": { "type": "full" },
+        "memberships": [],
+        "name": "Devon"
+      },
+      {
+        "id": "ellis@example.test",
+        "required": false,
+        "weight": 1,
+        "timeZone": "UTC",
+        "workingHours": { "start": "13:00", "end": "16:00", "days": [1] },
+        "calendarIds": ["ellis@example.test"],
+        "attendanceRule": { "type": "full" },
+        "memberships": [],
+        "name": "Ellis"
+      },
+      {
+        "id": "finley@example.test",
+        "required": false,
+        "weight": 1,
+        "timeZone": "UTC",
+        "workingHours": { "start": "13:00", "end": "16:00", "days": [1] },
+        "calendarIds": ["finley@example.test"],
+        "attendanceRule": { "type": "full" },
+        "memberships": [],
+        "name": "Finley"
+      }
+    ],
+    "sources": [],
+    "total": 6,
+    "requiredCount": 2,
+    "optionalCount": 4,
+    "overrides": []
+  },
+  "searchedAt": "2030-01-07T00:00:00Z",
+  "candidates": [
+    {
+      "start": "2030-01-07T13:00:00Z",
+      "end": "2030-01-07T14:00:00Z",
+      "score": 42.9,
+      "availableWeight": 6,
+      "totalWeight": 14,
+      "availableCount": 2,
+      "attendance": 2,
+      "requiredConflicts": [],
+      "participants": [
+        {
+          "participantId": "alex@example.test",
+          "attendanceRule": { "type": "full" },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            { "start": "2030-01-07T13:00:00Z", "end": "2030-01-07T14:00:00Z" }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": { "start": "2030-01-07T13:00:00Z", "end": "2030-01-07T14:00:00Z" },
+          "state": "free",
+          "localStart": "2030-01-07T13:00:00+00:00[UTC]",
+          "localEnd": "2030-01-07T14:00:00+00:00[UTC]"
+        },
+        {
+          "participantId": "blair@example.test",
+          "attendanceRule": { "type": "full" },
+          "ruleSatisfied": true,
+          "availableIntervals": [
+            { "start": "2030-01-07T13:00:00Z", "end": "2030-01-07T14:00:00Z" }
+          ],
+          "availableMinutes": 60,
+          "longestAvailableMinutes": 60,
+          "longestAvailablePercentage": 100,
+          "attendanceInterval": { "start": "2030-01-07T13:00:00Z", "end": "2030-01-07T14:00:00Z" },
+          "state": "free",
+          "localStart": "2030-01-07T13:00:00+00:00[UTC]",
+          "localEnd": "2030-01-07T14:00:00+00:00[UTC]"
+        },
+        {
+          "participantId": "casey@example.test",
+          "attendanceRule": { "type": "full" },
+          "ruleSatisfied": false,
+          "availableIntervals": [
+            { "start": "2030-01-07T13:00:00Z", "end": "2030-01-07T13:15:00Z" }
+          ],
+          "availableMinutes": 15,
+          "longestAvailableMinutes": 15,
+          "longestAvailablePercentage": 25,
+          "state": "busy",
+          "localStart": "2030-01-07T13:00:00+00:00[UTC]",
+          "localEnd": "2030-01-07T14:00:00+00:00[UTC]"
+        },
+        {
+          "participantId": "devon@example.test",
+          "attendanceRule": { "type": "full" },
+          "ruleSatisfied": false,
+          "availableIntervals": [
+            { "start": "2030-01-07T13:45:00Z", "end": "2030-01-07T14:00:00Z" }
+          ],
+          "availableMinutes": 15,
+          "longestAvailableMinutes": 15,
+          "longestAvailablePercentage": 25,
+          "state": "busy",
+          "localStart": "2030-01-07T13:00:00+00:00[UTC]",
+          "localEnd": "2030-01-07T14:00:00+00:00[UTC]"
+        },
+        {
+          "participantId": "ellis@example.test",
+          "attendanceRule": { "type": "full" },
+          "ruleSatisfied": false,
+          "availableIntervals": [
+            { "start": "2030-01-07T13:00:00Z", "end": "2030-01-07T13:15:00Z" },
+            { "start": "2030-01-07T13:45:00Z", "end": "2030-01-07T14:00:00Z" }
+          ],
+          "availableMinutes": 30,
+          "longestAvailableMinutes": 15,
+          "longestAvailablePercentage": 25,
+          "state": "busy",
+          "localStart": "2030-01-07T13:00:00+00:00[UTC]",
+          "localEnd": "2030-01-07T14:00:00+00:00[UTC]"
+        },
+        {
+          "participantId": "finley@example.test",
+          "attendanceRule": { "type": "full" },
+          "ruleSatisfied": false,
+          "availableIntervals": [],
+          "availableMinutes": 0,
+          "longestAvailableMinutes": 0,
+          "longestAvailablePercentage": 0,
+          "state": "unknown",
+          "localStart": "2030-01-07T13:00:00+00:00[UTC]",
+          "localEnd": "2030-01-07T14:00:00+00:00[UTC]"
+        }
+      ]
+    }
+  ],
+  "blockedAlternatives": [],
+  "evaluatedCount": 93,
+  "validCount": 2,
+  "calendarsWithErrors": [
+    { "calendarId": "finley@example.test", "detail": "Simulated unknown calendar" }
+  ]
+}

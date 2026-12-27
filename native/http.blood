@@ -38,6 +38,7 @@ fn dispatch(req: http.Request, prepared: Option<Request>, fallback: str) -> http
         return problem(405, invalid("Method Not Allowed", "Use ${req.allow} for this route")).with_header("Allow", req.allow)
     }
     if req.route_id == http.NO_ROUTE { return reject(404, "Route not found") }
+    if req.route_id >= 10 { return discovery(req) }
     let route = if req.route_id > 4 { req.route_id - 4 } else { req.route_id }
     let mode = query_value(req, "mode")?.unwrap_or(fallback.clone())
     if route == 3 || route == 4 {
@@ -107,6 +108,7 @@ layer LocalApi(server: view Server): http.App
             b.add(.Get, "$prefix/sources", base + 3)?
         }
         b.add(.Get, "/api/v1/config", 4)?
+        for i in 0..PAGES.len() { b.add(.Get, PAGES[i], 10 + i.to_u32())? }
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -127,7 +129,7 @@ layer LocalApi(server: view Server): http.App
             .with_header("Cache-Control", "no-store")
             .with_header("X-Frame-Options", "DENY")
             .with_header("Referrer-Policy", "no-referrer")
-            .with_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+            .with_header("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
     }
 }
 

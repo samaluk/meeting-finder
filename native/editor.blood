@@ -1,0 +1,272 @@
+namespace finder
+
+@derive(std.Json)
+struct Editor {
+    mode: str = "live",
+    rules: Request = Request {},
+    people: Vec<Person> = [],
+    draft: str = "",
+    kind: str = "person",
+    required: bool = true,
+    weight: i64 = 1,
+    filter: str = "",
+    snapshot: str = "",
+    pending: str = "",
+    revision: u64 = 0,
+    dirty: bool = false,
+    message: str = "",
+    results: str = "",
+}
+
+@derive(std.Json)
+struct BrowserEvent {
+    model: Editor,
+    action: Action,
+    revision: u64 = 0,
+}
+
+@derive(std.Json)
+struct Effect {
+    path: str = "",
+    body: str = "",
+    copy: str = "",
+    download: str = "",
+}
+
+@derive(std.Json)
+struct Screen {
+    model: Editor,
+    effect: Effect,
+    html: str,
+}
+
+fn editor_snapshot(m: Editor) -> Request {
+    let people: Vec<Explicit> = []
+    for p in m.people {
+        people.push(Explicit {
+            policy: Policy {
+                id: p.id.clone(), required: .Some(p.required), weight: .Some(p.weight),
+                attendance_rule: .Some(p.attendance_rule),
+            },
+            name: p.name.clone(), time_zone: .Some(p.time_zone.clone()),
+            calendar_ids: .Some(p.calendar_ids.clone()), working_hours: .Some(p.working_hours.clone()),
+        })
+    }
+    let r = m.rules.clone()
+    r.sources = .None
+    r.participant_defaults = .None
+    r.overrides = .None
+    r.group_aliases = .None
+    r.participants = .Some(people)
+    r
+}
+
+fn invalidate(mut m: Editor) {
+    m.revision += 1
+    m.results = ""
+    m.message = ""
+    m.pending = ""
+}
+
+fn load(mut m: Editor, operation: str, request: Request) -> Effect {
+    invalidate(mut m)
+    m.pending = operation.clone()
+    let envelope = ConfigResponse { mode: m.mode.clone(), request: request.clone() }
+    Effect { path: "/api/v1/$operation", body: std.json.encode<ConfigResponse>(envelope) }
+}
+
+fn configure_editor(mut m: Editor, request: Request) -> Effect {
+    let r = request.clone()
+    if r.start_date.is_none() { r.start_date = m.rules.start_date.clone() }
+    if r.end_date.is_none() { r.end_date = m.rules.end_date.clone() }
+    if r.time_zone.is_none() { r.time_zone = .Some(m.rules.time_zone.clone().unwrap_or(HOME_ZONE.clone())) }
+    r.duration_minutes = .Some(r.duration_minutes.unwrap_or(m.rules.duration_minutes.unwrap_or(60)))
+    r.step_minutes = .Some(r.step_minutes.unwrap_or(m.rules.step_minutes.unwrap_or(15)))
+    r.buffer_minutes = .Some(r.buffer_minutes.unwrap_or(m.rules.buffer_minutes.unwrap_or(10)))
+    r.max_results = .Some(r.max_results.unwrap_or(m.rules.max_results.unwrap_or(12)))
+    r.min_attendance = .Some(r.min_attendance.unwrap_or(m.rules.min_attendance.unwrap_or(1)))
+    m.rules = r
+    m.people.clear()
+    m.filter = ""
+    m.dirty = true
+    load(mut m, "resolve", request)
+}
+
+fn complete(mut m: Editor, raw: str) -> Effect fails { FinderError } {
+    if m.pending == "config" {
+        let cfg = try { std.json.decode<ConfigResponse>(raw)? } catch { _ => fail invalid_request() }
+        m.mode = cfg.mode.clone()
+        return configure_editor(mut m, cfg.request)
+    }
+    if m.pending == "resolve" {
+        let data = try { std.json.decode<Resolution>(raw)? } catch { _ => fail invalid_request() }
+        m.people = data.audience.participants.clone()
+        m.dirty = false
+        m.filter = ""
+    } else if m.pending == "search" {
+        let data = try { std.json.decode<Outcome>(raw)? } catch { _ => fail invalid_request() }
+        m.results = results_view(data.result, m.mode)
+    }
+    m.pending = ""
+    Effect {}
+}
+
+fn edit_person(mut p: Person, a: Action, duration: i64) fails { FinderError } {
+    let v = a.value
+    let n = v.parse_i64() ?? 0
+    let amount = std.num.min<i64>(15, duration)
+    match a.kind {
+        "required" => p.required = v == "true",
+        "id" => {
+            if p.calendar_ids == [p.id.clone()] { p.calendar_ids = [v.clone()] }
+            p.id = v.clone()
+        },
+        "calendars" => p.calendar_ids = v.replace(",", " ").replace(";", " ").split_whitespace(),
+        "zone" => p.time_zone = v.clone(),
+        "weight" => p.weight = n,
+        "rule" => p.attendance_rule = match v {
+            "full" => .Full,
+            "start" => .Start { minutes: amount },
+            "end" => .End { minutes: amount },
+            "percentage" => .Percentage { percent: 50 },
+            _ => fail invalid_request(),
+        },
+        "amount" => p.attendance_rule = match p.attendance_rule {
+            .Full => .Full, .Start { .. } => .Start { minutes: n },
+            .End { .. } => .End { minutes: n }, .Percentage { .. } => .Percentage { percent: n },
+        },
+        "start" => p.working_hours.start = v.clone(),
+        "end" => p.working_hours.end = v.clone(),
+        "breakStart" => p.working_hours.break_start = if v == "" { .None } else { .Some(v.clone()) },
+        "breakEnd" => p.working_hours.break_end = if v == "" { .None } else { .Some(v.clone()) },
+        "days" => {
+            let days: Vec<i64> = []
+            for part in v.replace(",", " ").split_whitespace() { days.push(number(part)?) }
+            p.working_hours.days = days
+        },
+        _ => fail invalid_request(),
+    }
+}
+
+fn edit(mut m: Editor, a: Action) fails { FinderError } {
+    invalidate(mut m)
+    let i = a.index
+    let v = a.value
+    let n = v.parse_i64() ?? 0
+    match a.kind {
+        "mode" => m.mode = if m.mode == "demo" { "live" } else { "demo" },
+        "startDate" => m.rules.start_date = .Some(v.clone()),
+        "endDate" => m.rules.end_date = .Some(v.clone()),
+        "timeZone" => m.rules.time_zone = .Some(v.clone()),
+        "duration" => m.rules.duration_minutes = .Some(n),
+        "buffer" => m.rules.buffer_minutes = .Some(n),
+        "step" => m.rules.step_minutes = .Some(n),
+        "minimum" => m.rules.min_attendance = .Some(std.num.max<i64>(0, n).to_u64()),
+        "maxResults" => m.rules.max_results = .Some(std.num.max<i64>(0, n).to_u64()),
+        "all" => for j in 0..m.people.len() { m.people[j].required = v == "true" },
+        "remove" => { let _ = m.people.try_remove(i) },
+        "add" => {
+            let people: Vec<Person> = []
+            let _ = ensure_person(mut people, "person@example.test", Defaults { time_zone: m.rules.time_zone.clone() })?
+            m.people.push(people[0].clone())
+            m.filter = ""
+        },
+        "addSource" | "removeSource" | "clear" => {
+            let sources = m.rules.sources.clone().unwrap_or([])
+            if a.kind == "addSource" {
+                let refs: Vec<str> = if m.kind == "person" { m.draft.replace(",", " ").replace(";", " ").split_whitespace() } else { [m.draft.trim()] }
+                let seen: Vec<str> = []
+                for name in refs {
+                    if name == "" || seen.contains(name) { continue }
+                    seen.push(name.clone())
+                    sources.push(Source { kind: m.kind.clone(), reference: name.clone(), required: .Some(m.required), weight: .Some(m.weight) })
+                }
+                m.draft = ""
+            } else if a.kind == "removeSource" { let _ = sources.try_remove(i) }
+            else { sources.clear() }
+            m.dirty = !sources.is_empty()
+            if !m.dirty { m.rules.overrides = .None }
+            m.rules.sources = .Some(sources)
+        },
+        _ => {
+            if i >= m.people.len() { fail invalid_request() }
+            edit_person(mut m.people[i], a, m.rules.duration_minutes.unwrap_or(60))?
+        },
+    }
+}
+
+fn transition(mut m: Editor, a: Action, revision: u64) -> Effect fails { FinderError } {
+    let v = a.value
+    match a.kind {
+        "init" => {
+            invalidate(mut m)
+            m.pending = "config"
+            return Effect { path: "/api/v1/config" }
+        },
+        "response" | "error" => {
+            if m.revision != revision || m.pending == "" { return Effect {} }
+            if a.kind == "response" { return complete(mut m, v)? }
+            let err: Option<FinderError> = try { std.json.decode<FinderError>(v)? }
+            m.pending = ""
+            m.message = if err is .Some(e) { "${e.detail}. ${e.resolution}" } else { "Request failed. Check the local server." }
+        },
+        "example" => {
+            m.mode = "demo"
+            let r = Request {}
+            example_sources(mut r)
+            return configure_editor(mut m, r)
+        },
+        "resolve" => {
+            let r = m.rules.clone()
+            if r.sources.clone().unwrap_or([]).is_empty() { r = editor_snapshot(m) }
+            return load(mut m, "resolve", r)
+        },
+        "search" => {
+            if m.dirty { fail invalid("Sources changed", "Resolve the audience first") }
+            let r = editor_snapshot(m)
+            return load(mut m, "search", r)
+        },
+        "download" => return Effect { download: std.json.encode<Request>(editor_snapshot(m)) },
+        "copy" => if m.results != "" { return Effect { copy: "proposal-${a.index}" } },
+        "snapshot" => m.snapshot = v.clone(),
+        "import" => {
+            if m.snapshot.len > MAX_INPUT { fail invalid("Snapshot exceeds 128 KiB", "Choose a smaller file") }
+            let r = decode_request(m.snapshot)?
+            if r.participants.clone().unwrap_or([]).is_empty() || !r.sources.clone().unwrap_or([]).is_empty() {
+                fail invalid("Import a participant snapshot", "Include participants and no sources")
+            }
+            return configure_editor(mut m, r)
+        },
+        "filter" => m.filter = v.clone(),
+        "draft" => m.draft = v.clone(),
+        "kind" => m.kind = v.clone(),
+        "sourceRequired" => m.required = v == "true",
+        "sourceWeight" => m.weight = v.parse_i64() ?? 0,
+        _ => edit(mut m, a)?,
+    }
+    Effect {}
+}
+
+fn screen(event: BrowserEvent) -> Screen {
+    let model = event.model.clone()
+    let effect = try { transition(mut model, event.action, event.revision)? } catch {
+        err => {
+            model.pending = ""
+            model.message = "${err.detail}. ${err.resolution}"
+            Effect {}
+        },
+    }
+    let html = editor_view(model)
+    Screen { model, effect, html }
+}
+
+@export("finder_editor")
+pub fn render_editor(request: [u8], mut response: [u8]) -> u64 {
+    let text = try {
+        let event = std.json.decode_bytes<BrowserEvent>(request)?
+        std.json.encode<Screen>(screen(event))
+    } catch { std.json.Bad { .. } => return 0 }
+    let bytes: [u8] = text
+    if bytes.len() <= response.len() { let _ = std.slice.copy_bytes(mut response, bytes) }
+    bytes.len()
+}

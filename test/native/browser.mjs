@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { SITE_WASM_BASE64 } from "../../site/wasm.generated.ts";
+
+const binary = resolve(process.argv[2] || "dist/meeting-finder");
+const module = new WebAssembly.Module(Buffer.from(SITE_WASM_BASE64, "base64"));
+assert.deepEqual(WebAssembly.Module.imports(module), []);
+const fixture = (name) => JSON.parse(readFileSync(fileURLToPath(new URL(name, import.meta.url))));
+function run(name, event) {
+  const api = new WebAssembly.Instance(module).exports;
+  api.__wasm_call_ctors();
+  const input = Buffer.from(JSON.stringify(event));
+  const i = api.blood_alloc(input.length, 16),
+    capacity = 8 * 1024 * 1024,
+    o = api.blood_alloc(capacity, 16);
+  new Uint8Array(api.memory.buffer).set(input, i);
+  const length = Number(api[name](i, input.length, o, capacity));
+  assert(length && length <= capacity);
+  return JSON.parse(Buffer.from(api.memory.buffer, o, length));
+}
+
+for (const value of ["required", "optional", "partial"]) {
+  const { result } = run("finder_site", { model: {}, action: { kind: "preset", value } });
+  assert.deepEqual(result, fixture("site/" + value + ".json"));
+}
+let model = {};
+function dispatch(kind, value = "", index = 0, revision = model.revision ?? 0) {
+  const page = run("finder_editor", { model, action: { kind, value, index }, revision });
+  model = page.model;
+  return page;
+}
+function respond({ effect }) {
+  const args = effect.path.split("/").pop();
+  const { mode, request } = JSON.parse(effect.body);
+  assert.equal(mode, "demo");
+  const output = execFileSync(binary, [args, "--demo", "-"], {
+    input: JSON.stringify(request),
+    maxBuffer: 10000000,
+  });
+  return dispatch("response", output.toString());
+}
+assert.equal(dispatch("init").effect.path, "/api/v1/config");
+const team = fixture("requests/team.json");
+const config = dispatch("response", JSON.stringify({ mode: "demo", request: team }));
+assert.equal(config.effect.path, "/api/v1/resolve");
+assert.equal(respond(config).effect.path, "");
+assert.equal(model.people.length, 21);
+const pending = dispatch("search");
+assert(!JSON.parse(pending.effect.body).request.sources);
+dispatch("duration", "45");
+dispatch("response", JSON.stringify(fixture("expected/team.json")), 0, pending.model.revision);
+assert.equal(model.results, "");
+assert.equal(dispatch("copy").effect.copy, "");
+dispatch("filter", "Person 20");
+dispatch("all", "false");
+assert(model.people.every((p) => !p.required));
+dispatch("required", "true", 1);
+dispatch("rule", "start", 1);
+dispatch("amount", "10", 1);
+dispatch("weight", "8", 1);
+const download = JSON.parse(dispatch("download").effect.download);
+assert.equal(download.participants[1].attendanceRule.minutes, 10);
+assert(!download.participants[1].memberships);
+assert.equal(download.participants[1].weight, 8);
+dispatch("snapshot", JSON.stringify(download));
+respond(dispatch("import"));
+assert.deepEqual(JSON.parse(dispatch("download").effect.download), download);
+const found = respond(dispatch("search"));
+assert.match(found.html, /Simulated proposal/);
+assert.match(found.html, /First 10 minutes/);
+assert.equal(dispatch("copy").effect.copy, "proposal-0");
+dispatch("draft", "a@example.test; b@example.test, a@example.test");
+dispatch("addSource");
+assert.equal(model.rules.sources.length, 2);
+assert.equal(dispatch("search").effect.path, "");
+dispatch("snapshot", JSON.stringify(team));
+assert.match(dispatch("import").html, /Include participants and no sources/);
+dispatch("snapshot", JSON.stringify(fixture("requests/blocked.json")));
+respond(dispatch("import"));
+const blocked = respond(dispatch("search"));
+assert.match(blocked.html, /Blocked alternatives/);
+assert.doesNotMatch(blocked.html, /Copy proposal/);
+const people = Array.from({ length: 100 }, (_, n) => ({ id: "id" + n, name: "Café <img src=x>" }));
+dispatch("snapshot", JSON.stringify({ participants: people }));
+const large = respond(dispatch("import"));
+assert.equal(model.people.length, 100);
+assert.equal(large.html.match(/class='person'/g).length, 100);
+assert.doesNotMatch(large.html, /<img/);
+assert.equal(dispatch("filter", "cafe").html.match(/class='person'/g).length, 100);
+console.log("Blood editor and static journeys passed");

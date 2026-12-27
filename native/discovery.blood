@@ -1,0 +1,38 @@
+namespace finder
+
+const PAGES: [str; 11] = [
+    "/", "/schema.json", "/openapi.json", "/docs", "/llms.txt", "/.well-known/api-catalog",
+    "/.well-known/agent-skills/index.json", "/.well-known/agent-skills/meeting-finder.md",
+    "/assets/style.css", "/assets/host.js", "/assets/browser.js",
+]
+
+fn document(body: str, mime: str) -> http.Response {
+    http.Response.text(200, body.clone()).with_content_type(mime)
+}
+
+fn discovery(req: http.Request) -> http.Response {
+    let json = "application/json"
+    let markdown = "text/markdown; charset=utf-8"
+    let script = "text/javascript; charset=utf-8"
+    match req.route_id {
+        10 => if req.header("accept").unwrap_or("").contains("text/markdown") { document(GUIDE, markdown) }
+              else { document(EDITOR_HTML, "text/html; charset=utf-8") },
+        11 => document(SCHEMA, json),
+        12 => document(OPENAPI, json),
+        13 => document(GUIDE, markdown),
+        14 => document(GUIDE, "text/plain; charset=utf-8"),
+        15 => {
+            let info = std.json.decode<std.json.Value>(CAPABILITIES) ?? .Null
+            let catalog = std.json.object()
+            catalog.push("name", nested(info, "name"))
+            catalog.push("endpoints", nested(info, "discovery"))
+            http.Response.json<std.json.Value>(200, catalog.finish())
+        },
+        16 => document(r#"{"skills":[{"name":"meeting-finder","path":"/.well-known/agent-skills/meeting-finder.md"}]}"#, json),
+        17 => document(AGENT_SKILL, markdown),
+        18 => document(EDITOR_CSS, "text/css; charset=utf-8"),
+        19 => document(EDITOR_JS, script),
+        20 => document(BROWSER_MODULE, script),
+        _ => reject(404, "Route not found"),
+    }
+}
