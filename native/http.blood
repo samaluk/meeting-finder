@@ -31,17 +31,17 @@ fn query_value(req: http.Request, key: str) -> Option<str> fails { FinderError }
     .None
 }
 
-fn dispatch(req: http.Request, prepared: Option<Request>) -> http.Response
-    needs { Zones, std.sys.Clock, Directory, CalendarAvailability } fails { FinderError }
+fn dispatch(req: http.Request, prepared: Option<Request>, fallback: str) -> http.Response
+    needs { Zones, std.sys.Clock, Gws } fails { FinderError }
 {
     if req.match_status == 405 {
         return problem(405, invalid("Method Not Allowed", "Use ${req.allow} for this route")).with_header("Allow", req.allow)
     }
     if req.route_id == http.NO_ROUTE { return reject(404, "Route not found") }
     let route = if req.route_id > 4 { req.route_id - 4 } else { req.route_id }
-    let mode = query_value(req, "mode")?.unwrap_or("demo")
+    let mode = query_value(req, "mode")?.unwrap_or(fallback.clone())
     if route == 3 || route == 4 {
-        if mode != "demo" { return reject(400, "Only demo mode is available") }
+        if mode != "demo" && mode != "live" { return reject(400, "Invalid mode") }
         if route == 3 {
             let kind = query_value(req, "kind")?.unwrap_or("")
             let name = match kind {
@@ -49,9 +49,9 @@ fn dispatch(req: http.Request, prepared: Option<Request>) -> http.Response
                 "chat_space" => "spaces",
                 _ => return reject(400, "Unknown source kind"),
             }
-            return http.Response.json<Sources>(200, demo_sources(name)?)
+            return http.Response.json<Sources>(200, if mode == "demo" { demo_sources(name)? } else { live_sources(name)? })
         }
-        let request = if prepared is .Some(config) { config.clone() } else { initial(true)? }
+        let request = if prepared is .Some(config) { config.clone() } else { initial(mode == "demo")? }
         return http.Response.json<ConfigResponse>(200, ConfigResponse { mode, request })
     }
     let media = req.header("content-type").unwrap_or("").split(";")
@@ -61,16 +61,26 @@ fn dispatch(req: http.Request, prepared: Option<Request>) -> http.Response
     let doc = try { std.json.decode_bytes<std.json.Value>(bytes)? } catch { std.json.Bad { .. } => return reject(400, "Invalid JSON") }
     let explicit: Option<std.json.Value> = try { doc.get("mode")? }
     if explicit is .Some(value) {
-        if !(value is .Str { value: "demo" }) { return reject(400, "Only demo mode is available") }
-    } else if mode != "demo" { return reject(400, "Only demo mode is available") }
+        let .Str { value: label } = value else { return reject(400, "Invalid mode") }
+        mode = label.clone()
+    }
+    if mode != "demo" && mode != "live" { return reject(400, "Invalid mode") }
     let wrapped: Option<std.json.Value> = try { doc.get("request")? }
     let input = if wrapped is .Some(value) {
         decode_request(std.json.encode<std.json.Value>(value))?
     } else { decode_request(bytes)? }
-    let searching = route == 2
+    if mode == "demo" {
+        provide { DemoDirectory, DemoCalendar } { return respond(input, route == 2, mode)? }
+    }
+    provide { GoogleDirectory, GoogleCalendar } { respond(input, route == 2, mode)? }
+}
+
+fn respond(input: Request, searching: bool, mode: str) -> http.Response
+    needs { Zones, std.sys.Clock, Directory, CalendarAvailability } fails { FinderError }
+{
     let audience = resolve(validate_request(input, searching)?)?
-    if searching { return http.Response.json<Outcome>(200, Outcome { mode: "demo", result: search(audience)? }) }
-    http.Response.json<Resolution>(200, Resolution { mode: "demo", audience })
+    if searching { return http.Response.json<Outcome>(200, Outcome { mode: mode.clone(), result: search(audience)? }) }
+    http.Response.json<Resolution>(200, Resolution { mode: mode.clone(), audience })
 }
 
 fn proxy_origin(raw: str) -> str fails { FinderError } {
@@ -84,8 +94,10 @@ fn proxy_origin(raw: str) -> str fails { FinderError } {
     fail err
 }
 
-layer LocalApi(port: u16, prepared: Option<Request>, proxy: Option<str>): http.App
-    needs { Zones, std.sys.Clock, Directory, CalendarAvailability }
+struct Server { port: u16, prepared: Option<Request>, proxy: Option<str>, mode: str, limits: Limits }
+
+layer LocalApi(server: view Server): http.App
+    needs { Zones, std.sys.Clock, Gws }
 {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         for prefix in ["/api", "/api/v1"] {
@@ -98,6 +110,8 @@ layer LocalApi(port: u16, prepared: Option<Request>, proxy: Option<str>): http.A
     }
 
     fn handle(mut req: http.Request) -> http.Response {
+        let port = server.port
+        let proxy = server.proxy
         let host = req.header("host").unwrap_or("")
         let local = host == "127.0.0.1:$port" || host == "localhost:$port"
         if !local && proxy != .Some("https://$host") {
@@ -106,7 +120,7 @@ layer LocalApi(port: u16, prepared: Option<Request>, proxy: Option<str>): http.A
         if req.header("origin") is .Some(origin) && !(local && origin == "http://$host") && proxy != .Some(origin.clone()) {
             return problem(403, invalid("Origin is not allowed", "Use the local server or configured proxy origin"))
         }
-        let answer = try { dispatch(req, prepared)? } catch {
+        let answer = try { dispatch(req, server.prepared, server.mode)? } catch {
             err => problem(if err.category == "provider" { 502 } else { 400 }, err),
         }
         answer.with_header("X-Content-Type-Options", "nosniff")
@@ -117,7 +131,7 @@ layer LocalApi(port: u16, prepared: Option<Request>, proxy: Option<str>): http.A
     }
 }
 
-fn serve(opts: Arguments) needs { Zones, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } fails { FinderError } {
+fn serve(opts: Arguments) needs { std.sys.Process, std.sys.Env, Zones, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } fails { FinderError } {
     let port: i64 = 4310
     let proxy: Option<str> = .None
     for flag in opts.flags {
@@ -131,17 +145,16 @@ fn serve(opts: Arguments) needs { Zones, std.sys.Fs, std.sys.Stdio, std.sys.Cloc
         let data = read_config(opts.path)?
         prepared = .Some(validate_request(decode_request(data.view_of())?, false)?)
     }
+    let limits = provider_limits()?
     try {
         let listener = http.listen(port.to_u16())?
         defer { std.sys.Net.close(move listener) ?? () }
         let bound = std.sys.Net.local_port(listener)?
         let signals = std.sys.Signals.open([.Int, .Term])?
         defer signals.close() ?? ()
-        provide { DemoDirectory, DemoCalendar, LocalApi(bound, prepared, proxy) } {
-            let options = http.ServeOptions { config: http.Config { max_body: MAX_INPUT + 1 } }
-            std.sys.Stdio.eprintln("meeting-finder listening on http://127.0.0.1:$bound")
-            http.serve_on_signals(listener, signals, options, { _ => .Continue })?
-        }
+        let server = Server { port: bound, prepared, proxy, mode: if opts.demo { "demo" } else { "live" }, limits }
+        std.sys.Stdio.eprintln("meeting-finder listening on http://127.0.0.1:$bound")
+        listen_local(server, listener, signals)?
     } catch {
         _ => fail invalid("Unable to serve the local API", "Check the port and try again"),
     }

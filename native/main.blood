@@ -32,7 +32,7 @@ fn command(args: Vec<str>) -> str needs { std.sys.Env, std.sys.Process, Zones, s
     if args.is_empty() || args.contains("--help") || args.contains("-h") || args[0] == "help" { return HELP.clone() }
     let opts = arguments(args)?
     if args[0] == "init" { return std.json.encode<Request>(initial(opts.demo)?) }
-    if args[0] == "serve" && opts.demo { serve(opts)?; return "" }
+    if args[0] == "serve" { serve(opts)?; return "" }
     if opts.demo {
         if args[0] == "sources" { return std.json.encode<Sources>(demo_sources(opts.path)?) }
         provide { DemoDirectory, DemoCalendar } { return run_request(args[0], opts, "demo")? }

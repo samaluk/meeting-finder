@@ -1,3 +1,4 @@
+import http.client
 import json
 import os
 from pathlib import Path
@@ -205,6 +206,66 @@ class Provider(unittest.TestCase):
         pid = int((self.root / "pid").read_text())
         with self.assertRaises(ProcessLookupError):
             os.kill(pid, 0)
+
+    def server(self):
+        proc = subprocess.Popen([CLI, "serve", "--port", "0"], env=self.env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        def shutdown():
+            proc.terminate()
+            proc.communicate(timeout=3)
+        self.addCleanup(shutdown)
+        self.assertTrue(select.select([proc.stderr], [], [], 3)[0])
+        port = int(proc.stderr.readline().rsplit(b":", 1)[-1])
+        return proc, port
+
+    def test_live_api(self):
+        self.stub({"spaces": []}, {"_fake": "malformed"})
+        _, port = self.server()
+        for path, status, mode in (
+            ("/api/v1/config", 200, "live"),
+            ("/api/sources?kind=chat_space&mode=demo", 200, "demo"),
+            ("/api/sources?kind=chat_space&mode=no", 400, None),
+            ("/api/v1/sources?kind=chat_space", 200, "live"),
+            ("/api/v1/sources?kind=chat_space", 502, None),
+        ):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            self.addCleanup(conn.close)
+            conn.request("GET", path)
+            response = conn.getresponse()
+            data = json.loads(response.read())
+            self.assertEqual(response.status, status, data)
+            self.assertEqual(data.get("mode"), mode)
+        self.assertEqual(len(self.calls()), 2)
+        self.stub({"id": "a@example.test"}, {"id": "b@example.test"})
+        for expected in ("a@example.test", "b@example.test"):
+            conn.request("POST", "/api/resolve?mode=demo",
+                         json.dumps({"mode": "live", "request": {"participants": [{"id": "primary"}]}}),
+                         {"Content-Type": "application/json"})
+            doc = json.loads(conn.getresponse().read())
+            self.assertEqual(doc["participants"][0]["id"], expected)
+
+    def test_disconnect_and_shutdown(self):
+        self.stub({"_fake": "hold"})
+        self.env["MEETING_FINDER_GWS_TIMEOUT_MS"] = "60000"
+        os.mkfifo(self.root / "pid")
+        fd = os.open(self.root / "pid", os.O_RDWR | os.O_NONBLOCK)
+        self.addCleanup(os.close, fd)
+        proc, port = self.server()
+        for stop in (False, True):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            self.addCleanup(conn.close)
+            conn.request("GET", "/api/sources?kind=chat_space")
+            self.assertTrue(select.select([fd], [], [], 3)[0])
+            pid = int(os.read(fd, 20))
+            if stop:
+                proc.terminate()
+                self.assertEqual(proc.wait(timeout=2), 0)
+            else:
+                conn.close()
+                conn.request("GET", "/api/v1/config")
+                self.assertEqual(json.loads(conn.getresponse().read())["mode"], "live")
+            with self.assertRaises(ProcessLookupError):
+                os.kill(pid, 0)
 
     def test_timeout(self):
         self.stub({"_fake": "hold"})
