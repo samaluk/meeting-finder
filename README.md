@@ -2,36 +2,47 @@
 
 Meeting Finder is a local, read-only tool for finding explainable meeting intervals across a large audience. It resolves people from explicit identities, Google Chat spaces, Google Groups, and Contacts labels, then evaluates working rules and Google Calendar availability. It returns ranked candidates and, when necessary, blocked alternatives.
 
-The project is a TypeScript 7.0.2 and Effect 4.1.6 application running on Bun 1.4.2. The browser uses a pinned [Effect UI public preview](docs/development.md#effect-ui). The repository implements the F01–F10 baseline in [SPEC.md](SPEC.md). It is early open-source software under the MIT license.
+Meeting Finder runs as one native Blood executable. It contains the CLI, loopback HTTP server, discovery documents, and a Blood WebAssembly editor. The [public demo](site/) is a separate static build. The product baseline is [F01–F10](SPEC.md).
 
 ## Start locally
 
-Install mise, then run:
+From a source checkout on Linux, install mise, Python 3, Clang, LLD and system tzdata. The build script uses the pinned Blood toolchain. Building and running the application requires neither Node nor Bun.
 
 ```sh
-mise install
-pnpm install --frozen-lockfile
-pnpm exec vp run start -- init --demo
-pnpm exec vp run start -- resolve --demo
-pnpm exec vp run start -- search --demo
-pnpm exec vp run build
-pnpm exec vp run start -- serve --demo --port 4310
+scripts/engine.sh install
+export PATH="$HOME/.local/bin:$PATH"
+meeting-finder resolve --demo test/native/requests/team.json
+meeting-finder search --demo test/native/requests/team.json --text
+meeting-finder serve --demo --config test/native/requests/team.json
 ```
 
-`--demo` uses deterministic simulated directory and calendar services and makes no Google calls. Live mode reuses the user's authenticated `gws` command; it does not ask the application to collect credentials. The required OAuth scopes are therefore those granted by `gws` for the commands it uses (`calendar.freebusy.query`, Chat membership listing, Contacts group membership listing, and primary-calendar metadata), subject to the account and administrator policy; this repository does not maintain a second scope or credential configuration. `serve` starts the scoped local HTTP server and serves the built web client; it accepts `--config`, `--port`, and `--demo`. `pnpm exec vp run build` builds the web client.
+Open [the local editor](http://127.0.0.1:4310). Review the 21 simulated participants, change a rule, and choose **Search**. Expand a time to see each person's availability. Copying a proposal changes only the clipboard. Stop the server with Ctrl-C.
 
-Run `hk check --all` for the full CI gate or `vp check` for format, lint, and TypeScript checks. Run `vp run test:all` to rebuild both web targets and run the suite on Bun. Use `pnpm exec vp` wherever a global `vp` is unavailable. Install this repository's local hook with `mise run setup-hooks`.
+To build without installing, run `scripts/engine.sh native` and use `./dist/meeting-finder`. Set `PREFIX` when installing to change the default installation directory of `$HOME/.local/bin` to `$PREFIX/bin`. See [development and verification](docs/development.md) for toolchain details.
 
-The test suite covers the domain facade, CLI process contract, provider processes, HTTP contract, and Effect UI views and updates. Live-provider tests use Google-shaped fixtures and fake processes, without credentials or real calendar queries. Effect diagnostics remain enabled. The pinned HTTP and process APIs report upstream instability warnings.
+## Use a calendar
 
-For the in-progress Blood rewrite, see the [native demo commands and parity checks](docs/development.md#native-blood-demo).
+Demo requests use simulated services and make no Google calls. Live mode is the CLI default. It reuses the existing Google Workspace CLI (`gws`) login. Confirm the intended account with `gws auth status` in the same shell. The application reads primary calendar metadata, free/busy, Chat memberships, Groups and Contacts according to the resources you select and the permissions already granted. It has no sign-in flow.
+
+Use `meeting-finder init` for a starting request, `meeting-finder sources spaces` or `meeting-finder sources contacts` to find sources, and `meeting-finder resolve request.json` to inspect members and overrides. Search a reviewed file with `meeting-finder search request.json`. Use `meeting-finder serve` for the live editor. An explicit HTTP mode or the editor's mode control can override the server default.
+
+## Agents and HTTP
+
+Use `meeting-finder capabilities` and `meeting-finder schema` to discover the CLI contract. Read the [agent skill](skills/meeting-finder/SKILL.md) before applying overrides. With the local server running, try a simulated request.
+
+```sh
+curl --json @test/native/requests/team.json 'http://127.0.0.1:4310/api/v1/resolve?mode=demo'
+curl --json @test/native/requests/team.json 'http://127.0.0.1:4310/api/v1/search?mode=demo'
+```
+
+Both routes accept a raw request or `{"mode":"demo","request":{...}}`. Discover the wire formats at `/schema.json` and `/openapi.json`, and the agent workflow at `/docs`, `/llms.txt`, `/.well-known/api-catalog` and `/.well-known/agent-skills/index.json`. The CLI reads a file, `--config file`, or `-` for stdin and emits one JSON document by default. On error, inspect `code`, `detail`, `resolution` and `issues` on stdout. The process exits with status 1.
 
 ## Access over Tailscale
 
 To access the app from another device on your tailnet, use a dedicated Tailscale Serve HTTPS port and declare its exact origin:
 
 ```sh
-pnpm exec vp run start -- serve --demo --port 14310 --proxy-origin https://YOUR-MACHINE.YOUR-TAILNET.ts.net:8443
+meeting-finder serve --demo --port 14310 --proxy-origin https://YOUR-MACHINE.YOUR-TAILNET.ts.net:8443
 tailscale serve --bg --https=8443 http://127.0.0.1:14310
 ```
 
@@ -45,11 +56,7 @@ The application never creates events, sends invitations or messages, negotiates 
 
 ## Architecture and operational settings
 
-Effect schemas define the request, resolved audience, availability observations, candidates, responses, and discovery documents at their boundaries. Requests are decoded and normalized once before audience resolution and search. The domain uses the normalized request as its only source of truth; transports do not reimplement precedence, attendance, ranking, or validation rules.
-
-Failures are concrete tagged `FinderError` values. Input and search validation errors carry nested issue paths, while provider-unavailable and provider-response errors remain distinguishable at the CLI and HTTP boundaries. HTTP uses the generated Effect `HttpApi` declaration for its server handlers, typed client, and OpenAPI document, so the browser and local API share one route contract.
-
-The Effect UI browser component updates state through pure transitions and runs interruptible commands. Revision and operation tokens reject stale responses after edits or replacement requests. Provider selection remains at the composition boundary, where live `gws` and demo services implement the same `Directory` and `CalendarAvailability` interfaces.
+The CLI and HTTP server share typed request decoding, validation, resolution, search and explanations. The editor uses the same request types and calls those HTTP operations. Its Blood state machine cancels superseded requests and invalidates results when rules change. Live and simulated services implement the same directory and calendar interfaces.
 
 The live provider reads these optional environment settings at composition time:
 
@@ -58,7 +65,7 @@ The live provider reads these optional environment settings at composition time:
 - `MEETING_FINDER_PROVIDER_RETRIES`: 0–5, default 2.
 - `MEETING_FINDER_PROVIDER_RETRY_BASE_MS`: 1–30000, default 100.
 
-Retries use bounded exponential backoff with jitter and apply only to transient provider failures. Audience sources expand together, and every `gws` process counts toward the configured concurrency. Free/busy requests are batched and never run more than two batches at once. Child `gws` processes are scoped and terminated when an operation is interrupted or times out.
+Retries use bounded exponential backoff with jitter and apply only to transient provider failures. The native adapter runs one provider process at a time, even when the configured ceiling is higher. Free/busy batches contain at most 50 calendars. A slow provider can delay another local request. Child `gws` processes are scoped and terminated when an operation is interrupted or times out.
 
 Set `MEETING_FINDER_TRACE=true` to emit compact, redacted span records to stderr. Records contain only a static operation name, trace and span identifiers, duration, and outcome; request data, URLs, arguments, results, and failure details are never emitted. Tracing is disabled by default and does not change the JSON result on stdout.
 
@@ -79,15 +86,16 @@ The same rules work in CLI JSON and HTTP requests:
 }
 ```
 
-Add these overrides to a source request, or put `attendanceRule` directly on a participant. The default is `{"type":"full"}`; use `{"type":"end","minutes":15}` for the final 15 minutes. Overrides must match resolved identities. `bun src/main.ts search request.json` uses the shared rules; `schema` documents their bounds.
+Add these overrides to a source request, or put `attendanceRule` directly on a participant. The default is `{"type":"full"}`; use `{"type":"end","minutes":15}` for the final 15 minutes. Overrides must match resolved identities. `meeting-finder search request.json` uses the shared rules; `schema` documents their bounds.
 
 Results show rule satisfaction and actual available portions, including when the rest of a meeting is busy. A satisfied partial rule counts as one attendee and contributes full weight to rule coverage. Minimum attendance is a count of satisfied commitments, not simultaneous headcount. Unknown calendar data never satisfies a partial rule. Downloaded snapshots and copied proposals preserve and explain attendance commitments.
 
 ## Public landing page
 
-The `site/` directory is a static introduction and interactive simulated demo. Its Blood WebAssembly module runs the native demo’s resolution and search logic with fictional calendars and a fixed clock. Blood also handles edits, selection and rendering. The browser binding loads the module, dispatches events, updates the DOM and handles the clipboard. It has no Google adapter, calendar server, credential flow, browser storage, or analytics. The local application remains in `web/`.
+The `site/` directory is a static introduction and interactive simulated demo. Its Blood WebAssembly module runs the native demo’s resolution and search logic with fictional calendars and a fixed clock. Blood also handles edits, selection and rendering. The browser binding loads the module, dispatches events, updates the DOM and handles the clipboard. It has no Google adapter, calendar server, credential flow, browser storage, or analytics. The local editor has a separate WebAssembly entry point.
 
 ```sh
+pnpm install --frozen-lockfile
 pnpm exec vp run build:site
 ```
 
