@@ -1,4 +1,4 @@
-import { SITE_WASM_BASE64 } from "./browser.js";
+import { SITE_WASM_BASE64 } from "../../site/wasm.generated.js";
 
 const root = document.getElementById("root");
 const module = await WebAssembly.compile(

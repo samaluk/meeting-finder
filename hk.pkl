@@ -23,14 +23,11 @@ local fullChecks = new Mapping {
   ["boundaries"] {
     check = "./node_modules/.bin/vp run lint:boundaries"
   }
-  ["effect-diagnostics"] {
-    check = "./node_modules/.bin/vp run effect:diagnostics"
-  }
   ["engine"] {
     check = "scripts/engine.sh check"
   }
-  ["tests"] {
-    check = "./node_modules/.bin/vp run test:all"
+  ["site"] {
+    check = "./node_modules/.bin/vp run build:site"
   }
   ["jactionlint"] {
     check = "jactionlint"

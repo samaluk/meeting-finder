@@ -5,7 +5,7 @@ Package {
     caps: [.Env, .Stdio, .Fs, .Clock, .Process, .Net, .Random, .Scheduler]
     deps: [
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-        Dep { name: "meetings", source: .Path { path: "../src/search/engine/rules" }, allow_ffi: true }
+        Dep { name: "meetings", source: .Path { path: "../src/search/engine/rules" } }
         Dep { name: "time", source: .Blood, caps: [.Fs] }
     ]
 }

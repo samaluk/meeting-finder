@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SITE_WASM_BASE64 } from "../../site/wasm.generated.ts";
+import { SITE_WASM_BASE64 } from "../../site/wasm.generated.js";
 
 const binary = resolve(process.argv[2] || "dist/meeting-finder");
 const module = new WebAssembly.Module(Buffer.from(SITE_WASM_BASE64, "base64"));

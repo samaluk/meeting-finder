@@ -51,4 +51,7 @@ const csp = JSON.parse(fs.readFileSync("vercel.json")).headers[0].headers[0].val
   } finally {
     await browser.close();
   }
-})();
+})().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

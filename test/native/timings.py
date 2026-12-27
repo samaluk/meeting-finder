@@ -3,9 +3,10 @@ import pathlib
 import statistics
 import subprocess
 import time
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-CURRENT = ["bun", "src/main.ts"]
+CURRENT = sys.argv[1:]
 NATIVE = ["dist/meeting-finder"]
 
 
@@ -30,12 +31,14 @@ def benchmark(label, request=None):
         results = {}
         order = [("current", CURRENT), ("native", NATIVE)]
         for name, cli in order if iteration % 2 else reversed(order):
+            if not cli:
+                continue
             elapsed, results[name] = measure(cli, args, data)
             if iteration:
                 times[name].append(elapsed)
-        if results["current"] != results["native"]:
+        if CURRENT and results["current"] != results["native"]:
             raise ValueError(f"{label} produced different results")
-    print(label, {name: round(statistics.median(t), 2) for name, t in times.items()})
+    print(label, {name: round(statistics.median(t), 2) for name, t in times.items() if t})
 
 
 if __name__ == "__main__":

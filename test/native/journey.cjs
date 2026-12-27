@@ -101,4 +101,9 @@ const server = spawn(
   } finally {
     await browser.close();
   }
-})().finally(() => server.kill());
+})()
+  .finally(() => server.kill())
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  });

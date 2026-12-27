@@ -2,30 +2,12 @@
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/v3.45.0/rule-pack-schema.json",
   "version": 1,
   "name": "meeting-finder",
-  "description": "Keep application rules independent of runtime adapters and use injectable application time.",
+  "description": "Keep the browser hosts independent of server adapters.",
   "rules": [
     {
       "id": "core-has-no-runtime-adapters",
       "kind": "banned-import",
-      "zones": [
-        "domain",
-        "values",
-        "ports",
-        "application",
-        "defaults",
-        "search",
-        "search-internal",
-        "search-rules",
-        "browser-values",
-        "browser-update",
-        "browser-update-internal",
-        "browser-commands",
-        "browser-component",
-        "view",
-        "view-internal",
-        "site",
-        "site-simulation"
-      ],
+      "zones": ["site", "site-simulation", "editor"],
       "specifiers": [
         "@effect/platform-bun",
         "bun",
@@ -46,21 +28,6 @@
         "process"
       ],
       "message": "Use Directory or CalendarAvailability for provider I/O; keep runtime resources at the composition boundary."
-    },
-    {
-      "id": "scheduling-rules-are-pure",
-      "kind": "banned-import",
-      "zones": ["search-rules"],
-      "specifiers": ["effect", "@effect/platform-bun", "@effect/platform-browser", "@effect/ui"],
-      "ignoreTypeOnly": true,
-      "message": "Schedule and explanation functions receive values. Use Effect in search orchestration."
-    },
-    {
-      "id": "application-uses-clock",
-      "kind": "banned-call",
-      "zones": ["application", "search", "search-internal", "search-rules"],
-      "callees": ["Date.now"],
-      "message": "Read application time through Effect Clock, then pass it as a value to pure rules."
     }
   ]
 }

@@ -7,7 +7,7 @@ ENGINE="$ROOT/src/search/engine"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/meeting-finder/engine-toolchain"
 
 usage() {
-  printf 'Usage: %s build|site|native|check|test [blood test options]\n' "$0" >&2
+  printf 'Usage: %s build|site|native|install|check|test [blood test options]\n' "$0" >&2
   exit 1
 }
 
@@ -18,19 +18,12 @@ engine_mise() {
     MISE_TRUSTED_CONFIG_PATHS="$ENGINE/toolchain" MISE_LOCKED=1 mise -C "$ENGINE/toolchain" "$@"
 }
 
-build() {
-  BLOOD_CC="$WASI/bin/clang" BLOOD_WASM_LD="$WASI/bin/wasm-ld" "$BLOOD" build meetings.root \
-    --emit cdylib --opt z --target wasm32-unknown-unknown -o "$OUT/meetings.wasm" >&2
-  printf 'export const ENGINE_WASM_BASE64 =\n  "%s";\n' \
-    "$(base64 <"$OUT/meetings.wasm" | tr -d '\n')" >"$OUT/wasm.generated.ts"
-}
-
 site() (
   cd "$ROOT/native"
   BLOOD_CC="$WASI/bin/clang" BLOOD_WASM_LD="$WASI/bin/wasm-ld" "$BLOOD" build finder.site_root \
     --emit cdylib --opt z --target wasm32-unknown-unknown -o "$OUT/site.wasm" >&2
   printf 'export const SITE_WASM_BASE64 =\n  "%s";\n' \
-    "$(base64 <"$OUT/site.wasm" | tr -d '\n')" >"$OUT/site.generated.ts"
+    "$(base64 <"$OUT/site.wasm" | tr -d '\n')" >"$OUT/site.generated.js"
 )
 
 native() (
@@ -46,7 +39,7 @@ native() (
   "$BLOOD" build finder.main -o "$1"
 )
 
-case "${1:-}" in build | site | native | check | test) ;; *) usage ;; esac
+case "${1:-}" in build | site | native | install | check | test) ;; *) usage ;; esac
 
 STAMP_FILE="$CACHE/toolchain.stamp"
 LOCK_HASH="$(cksum "$ENGINE/toolchain/mise.toml" "$ENGINE/toolchain/mise.lock" | tr '\n' ' ')"
@@ -76,15 +69,17 @@ fi
 case "$1" in
   site)
     site
-    cp "$OUT/site.generated.ts" "$ROOT/site/wasm.generated.ts"
+    cp "$OUT/site.generated.js" "$ROOT/site/wasm.generated.js"
     ;;
-  native)
+  build | native | install)
     mkdir -p "$ROOT/dist"
     native "$ROOT/dist/meeting-finder"
-    ;;
-  build)
-    build
-    cp "$OUT/wasm.generated.ts" "$ENGINE/wasm.generated.ts"
+    if [[ "$1" == install ]]; then
+      destination="${PREFIX:-$HOME/.local}/bin"
+      mkdir -p "$destination"
+      install -m 755 "$ROOT/dist/meeting-finder" "$destination/meeting-finder"
+      printf 'Installed %s/meeting-finder\n' "$destination"
+    fi
     ;;
   check)
     (cd "$ROOT/native" && "$BLOOD" check && "$BLOOD" lint)
@@ -97,13 +92,8 @@ case "$1" in
     python3 "$ROOT/test/native/gws_contract.py" "$OUT/meeting-finder"
     node "$ROOT/test/native/browser.mjs" "$OUT/meeting-finder"
     site
-    cmp "$OUT/site.generated.ts" "$ROOT/site/wasm.generated.ts" || {
+    cmp "$OUT/site.generated.js" "$ROOT/site/wasm.generated.js" || {
       printf 'The static demo is stale. Run %s site.\n' "$0" >&2
-      exit 1
-    }
-    build
-    cmp "$OUT/wasm.generated.ts" "$ENGINE/wasm.generated.ts" || {
-      printf 'The committed engine does not match its sources. Run %s build.\n' "$0" >&2
       exit 1
     }
     ;;

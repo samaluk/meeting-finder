@@ -31,24 +31,4 @@ export default defineConfig({
       typeCheck: true,
     },
   },
-  root: "web",
-  server: {
-    host: "127.0.0.1",
-    port: 5173,
-    strictPort: true,
-    proxy: {
-      "/api": { target: "http://127.0.0.1:4310", changeOrigin: false },
-    },
-  },
-  build: {
-    outDir: "../dist/web",
-    emptyOutDir: true,
-  },
-  test: {
-    root: ".",
-    environment: "node",
-    globals: true,
-    isolate: false,
-    include: ["test/**/*.test.ts"],
-  },
 });

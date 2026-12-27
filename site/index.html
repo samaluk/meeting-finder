@@ -224,15 +224,13 @@
           </div>
           <div class="terminal">
             <div>
-              <span>Bun and mise</span
+              <span>Blood · native CLI</span
               ><button id="copy-install" aria-label="Copy installation commands">Copy</button>
             </div>
             <pre><code id="install-commands">git clone https://github.com/samaluk/meeting-finder.git
 cd meeting-finder
-mise install
-pnpm install --frozen-lockfile
-pnpm exec vp run build
-pnpm exec vp run start -- serve --demo --port 4310</code></pre>
+scripts/engine.sh install
+"$HOME/.local/bin/meeting-finder" serve --demo --port 4310</code></pre>
             <p>
               Then open <a href="http://127.0.0.1:4310">127.0.0.1:4310</a>. Demo mode makes no
               Google calls.

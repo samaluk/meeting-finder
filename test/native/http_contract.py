@@ -8,7 +8,7 @@ import unittest
 import urllib.parse
 
 ROOT = pathlib.Path(__file__).resolve().parent
-CLI = sys.argv[1:] or ["bun", "src/main.ts"]
+CLI = sys.argv[1:] or [str(ROOT.parents[1] / "dist/meeting-finder")]
 
 
 class LocalAPI(unittest.TestCase):
