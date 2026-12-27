@@ -148,7 +148,7 @@
       },
       {
         "name": "site-simulation",
-        "patterns": ["site/simulation.ts"]
+        "patterns": ["site/simulation.ts", "site/wasm.generated.ts"]
       },
       {
         "name": "site",

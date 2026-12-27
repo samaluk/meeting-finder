@@ -7,7 +7,7 @@ ENGINE="$ROOT/src/search/engine"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/meeting-finder/engine-toolchain"
 
 usage() {
-  printf 'Usage: %s build|native|check|test [blood test options]\n' "$0" >&2
+  printf 'Usage: %s build|site|native|check|test [blood test options]\n' "$0" >&2
   exit 1
 }
 
@@ -25,6 +25,14 @@ build() {
     "$(base64 <"$OUT/meetings.wasm" | tr -d '\n')" >"$OUT/wasm.generated.ts"
 }
 
+site() (
+  cd "$ROOT/native"
+  BLOOD_CC="$WASI/bin/clang" BLOOD_WASM_LD="$WASI/bin/wasm-ld" "$BLOOD" build finder.site_root \
+    --emit cdylib --opt z --target wasm32-unknown-unknown -o "$OUT/site.wasm" >&2
+  printf 'export const SITE_WASM_BASE64 =\n  "%s";\n' \
+    "$(base64 <"$OUT/site.wasm" | tr -d '\n')" >"$OUT/site.generated.ts"
+)
+
 native() (
   cd "$ROOT/native"
   if [[ -z "${BLOOD_CC:-}" ]] && ! clang --version >/dev/null 2>&1 && [[ "$(uname)" == Linux ]]; then
@@ -38,7 +46,7 @@ native() (
   "$BLOOD" build finder.main -o "$1"
 )
 
-case "${1:-}" in build | native | check | test) ;; *) usage ;; esac
+case "${1:-}" in build | site | native | check | test) ;; *) usage ;; esac
 
 STAMP_FILE="$CACHE/toolchain.stamp"
 LOCK_HASH="$(cksum "$ENGINE/toolchain/mise.toml" "$ENGINE/toolchain/mise.lock" | tr '\n' ' ')"
@@ -65,6 +73,10 @@ if [ ! -d "$ROOT/.blood/pkgs" ] || [ "$ROOT/package.lock" -nt "$ROOT/.blood/pkgs
   touch "$ROOT/.blood/pkgs"
 fi
 case "$1" in
+  site)
+    site
+    cp "$OUT/site.generated.ts" "$ROOT/site/wasm.generated.ts"
+    ;;
   native)
     mkdir -p "$ROOT/dist"
     native "$ROOT/dist/meeting-finder"
@@ -80,6 +92,11 @@ case "$1" in
     native "$OUT/meeting-finder"
     python3 "$ROOT/test/native/parity.py" "$OUT/meeting-finder"
     python3 "$ROOT/test/native/http_contract.py" "$OUT/meeting-finder"
+    site
+    cmp "$OUT/site.generated.ts" "$ROOT/site/wasm.generated.ts" || {
+      printf 'The static demo is stale. Run %s site.\n' "$0" >&2
+      exit 1
+    }
     build
     cmp "$OUT/wasm.generated.ts" "$ENGINE/wasm.generated.ts" || {
       printf 'The committed engine does not match its sources. Run %s build.\n' "$0" >&2

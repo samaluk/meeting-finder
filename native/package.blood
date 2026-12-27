@@ -1,6 +1,7 @@
 Package {
     name: "finder"
     entry: "finder.main"
+    ffi: Ffi { symbols: ["finder_site"] }
     caps: [.Env, .Stdio, .Fs, .Clock, .Process, .Net, .Random, .Scheduler]
     deps: [
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }

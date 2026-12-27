@@ -1,91 +1,55 @@
-import { Clock, Effect, Layer } from "effect";
-import type { RequestInput } from "../src/domain/request.js";
-import type { AttendanceRule, ParticipantInput } from "../src/domain/participant.js";
-import { MeetingFinder } from "../src/meeting-finder.js";
-import { CalendarAvailability, Directory } from "../src/providers.js";
+import { SITE_WASM_BASE64 } from "./wasm.generated.js";
 
-export const demoPeople = [
-  { id: "alex@example.test", name: "Alex", weight: 3 },
-  { id: "blair@example.test", name: "Blair", weight: 3 },
-  { id: "casey@example.test", name: "Casey", weight: 4 },
-  { id: "devon@example.test", name: "Devon", weight: 2 },
-  { id: "ellis@example.test", name: "Ellis", weight: 1 },
-  { id: "finley@example.test", name: "Finley", weight: 1 },
-] as const;
-export type Preset = "required" | "optional" | "partial";
-export const demoDate = "2030-01-07";
-const instant = (time: string) => `${demoDate}T${time}:00Z`;
-const block = (start: string, end: string) => ({ start: instant(start), end: instant(end) });
-export const demoBusy = {
-  "alex@example.test": [],
-  "blair@example.test": [block("14:15", "16:00")],
-  "casey@example.test": [block("13:15", "16:00")],
-  "devon@example.test": [block("13:00", "13:45")],
-  "ellis@example.test": [block("13:15", "13:45")],
-  "finley@example.test": [],
-} satisfies Record<string, ReadonlyArray<{ start: string; end: string }>>;
-export const participantsFor = (preset: Preset): ReadonlyArray<ParticipantInput> =>
-  demoPeople.map((person, index) => ({
-    ...person,
-    required: preset === "required" || index < 2,
-    attendanceRule: preset === "partial" ? partialRule(index) : { type: "full" },
-    timeZone: "UTC",
-    workingHours: { start: "13:00", end: "16:00", days: [1] },
-    calendarIds: [person.id],
-  }));
-const partialRule = (index: number): AttendanceRule => {
-  if (index === 2) return { type: "start", minutes: 15 };
-  if (index === 3) return { type: "end", minutes: 15 };
-  if (index === 4) return { type: "percentage", percent: 50 };
-  return { type: "full" };
-};
-const providers = Layer.mergeAll(
-  Layer.succeed(Directory, {
-    primary: Effect.die("The public demo must not look up identities"),
-    list: () => Effect.die("The public demo must not list sources"),
-    expand: () => Effect.die("The public demo must not expand sources"),
-  }),
-  Layer.succeed(CalendarAvailability, {
-    query: (ids, timeMin, timeMax) =>
-      Effect.succeed({
-        timeMin,
-        timeMax,
-        calendars: Object.fromEntries(
-          ids.map((id) => [
-            id,
-            {
-              busy: demoBusy[id as keyof typeof demoBusy] ?? [],
-              ...(id === "finley@example.test" ? { error: "Simulated unknown calendar" } : {}),
-            },
-          ]),
-        ),
-      }),
-  }),
+type Action = { kind: string; index?: number; value?: string };
+interface Page {
+  readonly model: { readonly preset: string };
+  readonly rows: string;
+  readonly summary: string;
+  readonly candidates: string;
+  readonly result: unknown;
+}
+
+const isPage = (value: unknown): value is Page =>
+  typeof value === "object" &&
+  value !== null &&
+  "model" in value &&
+  typeof value.model === "object" &&
+  value.model !== null &&
+  "preset" in value.model &&
+  typeof value.model.preset === "string" &&
+  "rows" in value &&
+  typeof value.rows === "string" &&
+  "summary" in value &&
+  typeof value.summary === "string" &&
+  "candidates" in value &&
+  typeof value.candidates === "string" &&
+  "result" in value;
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const module = WebAssembly.compile(
+  Uint8Array.from(atob(SITE_WASM_BASE64), (character) => character.charCodeAt(0)),
 );
-/** The public demo runs the actual facade with synthetic services. No network or credentials. */
-export const simulate = (participants: ReadonlyArray<ParticipantInput>) =>
-  Effect.runPromise(
-    Clock.clockWith((clock) => {
-      const now = Date.parse(`${demoDate}T00:00:00Z`);
-      const request: RequestInput = {
-        startDate: demoDate,
-        endDate: demoDate,
-        timeZone: "UTC",
-        durationMinutes: 60,
-        stepMinutes: 15,
-        bufferMinutes: 0,
-        maxResults: 3,
-        minAttendance: 1,
-        participants,
-      };
-      return MeetingFinder.search(request).pipe(
-        Effect.provideService(Clock.Clock, {
-          ...clock,
-          currentTimeMillis: Effect.succeed(now),
-          currentTimeMillisUnsafe: () => now,
-          currentTimeNanos: Effect.succeed(BigInt(now) * 1_000_000n),
-          currentTimeNanosUnsafe: () => BigInt(now) * 1_000_000n,
-        }),
-      );
-    }).pipe(Effect.provide(providers)),
-  );
+
+export const render = async (action: Action, model: unknown = {}): Promise<Page> => {
+  const { exports } = new WebAssembly.Instance(await module);
+  const { memory } = exports;
+  if (!(memory instanceof WebAssembly.Memory)) throw new Error("Missing demo memory");
+  const call = (name: string, ...args: number[]) => {
+    const fn = exports[name];
+    if (typeof fn !== "function") throw new Error(`Missing demo export ${name}`);
+    return Number(Reflect.apply(fn, undefined, args));
+  };
+  call("__wasm_call_ctors");
+  const input = encoder.encode(JSON.stringify({ model, action }));
+  const ptr = call("blood_alloc", input.length, 16);
+  const capacity = 128 * 1024;
+  const output = call("blood_alloc", capacity, 16);
+  if (!ptr || !output) throw new Error("Could not allocate demo memory");
+  new Uint8Array(memory.buffer).set(input, ptr);
+  const size = call("finder_site", ptr, input.length, output, capacity);
+  if (size > capacity) throw new Error("Demo output exceeds capacity");
+  const page: unknown = JSON.parse(decoder.decode(new Uint8Array(memory.buffer, output, size)));
+  if (!isPage(page)) throw new Error("Invalid demo response");
+  return page;
+};

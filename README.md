@@ -83,7 +83,7 @@ Results show rule satisfaction and actual available portions, including when the
 
 ## Public landing page
 
-The `site/` directory is a static introduction and interactive simulated demo. It runs the real `MeetingFinder.search` facade with fictional calendars and a fixed clock. It has no Google adapter, calendar server, credential flow, browser storage, or analytics. The local application remains in `web/`.
+The `site/` directory is a static introduction and interactive simulated demo. Its Blood WebAssembly module runs the native demo’s resolution and search logic with fictional calendars and a fixed clock. Blood also handles edits, selection and rendering. The browser binding loads the module, dispatches events, updates the DOM and handles the clipboard. It has no Google adapter, calendar server, credential flow, browser storage, or analytics. The local application remains in `web/`.
 
 ```sh
 pnpm exec vp run build:site

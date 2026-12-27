@@ -30,7 +30,7 @@ jobs:
           if [ "$EVENT_NAME" != "pull_request" ]; then
             echo "run_engine=true" >> "$GITHUB_OUTPUT"
           elif changed=$(git diff --name-only HEAD^1 HEAD 2>/dev/null); then
-            if printf '%s\n' "$changed" | grep -Eq '^(native/|test/native/|workspace\.blood$|package\.lock$|src/search/engine/|scripts/engine\.sh$|hk\.pkl$|\.github/workflows/check\.yml$)'; then
+            if printf '%s\n' "$changed" | grep -Eq '^(native/|test/native/|site/wasm\.generated\.ts$|workspace\.blood$|package\.lock$|src/search/engine/|scripts/engine\.sh$|hk\.pkl$|\.github/workflows/check\.yml$)'; then
               echo "run_engine=true" >> "$GITHUB_OUTPUT"
             else
               echo "run_engine=false" >> "$GITHUB_OUTPUT"
