@@ -139,9 +139,9 @@ fn serve(opts: Arguments) needs { std.sys.Process, std.sys.Env, Zones, std.sys.F
     for flag in opts.flags {
         if flag.key == "--proxy-origin" { proxy = .Some(proxy_origin(flag.value)?); continue }
         if flag.key != "--port" { fail invalid("Unsupported option: ${flag.key}", "Use --port or --config") }
-        port = number(flag.value)?
+        port = number(flag.value) ?? -1
     }
-    if port < 0 || port > 65535 { fail invalid("Invalid server port", "Use an integer from 0 through 65535") }
+    if port < 0 || port > 65535 { fail path_error("port", "Invalid server port", "Use an integer from 0 through 65535") }
     let prepared: Option<Request> = .None
     if opts.path != "" {
         let data = read_config(opts.path)?

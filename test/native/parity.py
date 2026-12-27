@@ -1,5 +1,6 @@
 import datetime
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -25,6 +26,44 @@ class DemoContract(unittest.TestCase):
                 expected["request"] = json.loads(path.read_text())
                 expected["mode"] = "demo"
                 self.assertEqual(expected, self.execute("resolve", "--demo", "--config", str(path)))
+
+    def test_diagnostics(self):
+        data = {"participants": [{"id": "someone", "attendanceRule": {"type": "percentage", "percent": 0},
+                 "workingHours": {"days": [1], "start": "18:00", "end": "09:00", "breakStart": "12:00"}}]}
+        err = self.execute("resolve", "--demo", "-", data=json.dumps(data).encode(), status=1)
+        self.assertEqual([i["path"] for i in err["issues"]], [
+            ["participants", 0, "attendanceRule", "percent"], ["participants", 0, "workingHours", "end"],
+            ["participants", 0, "workingHours", "breakEnd"],
+        ])
+        for port in ("no", "1.2", "65536"):
+            err = self.execute("serve", "--demo", "--port", port, status=1)
+            self.assertEqual(err["issues"][0]["path"], ["port"])
+        err = self.execute("serve", "--demo", "--config", "-", data=b'{"participants":[{"id":42}]}', status=1)
+        self.assertEqual(err["issues"][0]["path"], ["participants", 0, "id"])
+        for value, code in (("true", 0), ("sometimes", 1)):
+            proc = subprocess.run([*CLI, "resolve", "--demo"], env=dict(os.environ, MEETING_FINDER_TRACE=value),
+                                  capture_output=True, timeout=5)
+            self.assertEqual(proc.returncode, code)
+            if code == 0:
+                self.assertEqual(json.loads(proc.stderr)["type"], "meeting-finder.span")
+                self.assertNotIn(b"example", proc.stderr)
+            else:
+                self.assertEqual(json.loads(proc.stdout)["issues"][0]["path"], ["MEETING_FINDER_TRACE"])
+
+    def test_participant_policies(self):
+        result = self.execute("resolve", "--demo", "--config", "-", data=b'''{"participants":[
+            {"id":"a","calendarIds":["primary","PRIMARY","A@EXAMPLE.TEST","a@example.test"]},
+            {"id":"b","attendanceRule":{"type":"start","minutes":1.5e1}}],
+            "participantDefaults":{"timeZone":"America/New_York","attendanceRule":{"type":"end","minutes":30}},
+            "overrides":[{"id":"A","weight":2.0},{"id":"a","required":false}]}''')
+        a, b = result["participants"]
+        self.assertEqual(a["calendarIds"], ["organizer@example.test", "a@example.test"])
+        self.assertEqual(a["attendanceRule"], {"type": "end", "minutes": 30})
+        self.assertEqual(b["attendanceRule"], {"type": "start", "minutes": 15})
+        self.assertEqual(a["weight"], 2)
+        self.assertFalse(a["required"])
+        err = self.execute("resolve", "--demo", "-", data=b'{"participants":[{"id":"a","weight":2.1}]}', status=1)
+        self.assertEqual(err["code"], "invalid_input")
 
     def test_invalid(self):
         base = json.loads((ROOT / "requests" / "gap.json").read_text())

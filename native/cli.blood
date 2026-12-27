@@ -78,11 +78,13 @@ fn configure(mut r: Request, flags: Vec<Flag>) fails { FinderError } {
     let added: Vec<str> = []
     for required in [true, false] {
         for i in 0..kinds.len() {
-            let key = if required { "--${names[i]}" } else { "--optional-${names[i]}" }
-            for flag in flags {
-                if flag.key != key && !(key == "--person" && flag.key == "--people") { continue }
-                added.push(flag.key.clone())
-                sources.push(Source { kind: kinds[i].clone(), reference: flag.value.clone(), required: .Some(required) })
+            let primary = if required { "--${names[i]}" } else { "--optional-${names[i]}" }
+            for key in [primary.clone(), if primary == "--person" { "--people" } else { "" }] {
+                for flag in flags {
+                    if flag.key != key { continue }
+                    added.push(flag.key.clone())
+                    sources.push(Source { kind: kinds[i].clone(), reference: flag.value.clone(), required: .Some(required) })
+                }
             }
         }
     }
@@ -102,8 +104,8 @@ fn configure(mut r: Request, flags: Vec<Flag>) fails { FinderError } {
             "--duration" => r.duration_minutes = .Some(number(v)?),
             "--step" => r.step_minutes = .Some(number(v)?),
             "--buffer" => r.buffer_minutes = .Some(number(v)?),
-            "--min-attendance" => r.min_attendance = .Some(number(v)?.to_u64()),
-            "--max-results" => r.max_results = .Some(number(v)?.to_u64()),
+            "--min-attendance" => r.min_attendance = .Some(std.num.max<i64>(0, number(v)?).to_u64()),
+            "--max-results" => r.max_results = .Some(std.num.max<i64>(0, number(v)?).to_u64()),
             "--optional" | "--required" => {},
             _ => if !added.contains(flag.key) { fail invalid("Unknown option: ${flag.key}", "Run meeting-finder --help") },
         }

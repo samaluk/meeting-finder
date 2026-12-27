@@ -31,6 +31,9 @@ struct Outcome { mode: str, @std.Json(flatten: true) result: SearchResult }
 fn command(args: Vec<str>) -> str needs { std.sys.Env, std.sys.Process, Zones, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } fails { FinderError } {
     if args.is_empty() || args.contains("--help") || args.contains("-h") || args[0] == "help" { return HELP.clone() }
     let opts = arguments(args)?
+    if !opts.flags.is_empty() && args[0] != "resolve" && args[0] != "search" && args[0] != "serve" {
+        fail invalid("Unknown option: ${opts.flags[0].key}", "Run meeting-finder --help")
+    }
     if args[0] == "schema" { return SCHEMA.clone() }
     if args[0] == "capabilities" { return CAPABILITIES.clone() }
     if args[0] == "init" { return std.json.encode<Request>(initial(opts.demo)?) }
@@ -73,12 +76,45 @@ fn run_request(operation: str, opts: Arguments, mode: str) -> str
 
 pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } {
     let status: u8 = 0
-    let output = try { provide { SystemZones } { command(std.os.args())? } } catch {
+    let started = std.sys.Clock.now()
+    let enabled = false
+    let output = try { enabled = tracing()?; provide { SystemZones } { command(std.os.args())? } } catch {
         err => {
             status = 1
             std.json.encode<FinderError>(err)
         },
     }
+    if enabled { trace(started, "CLI.run", status == 0) }
+    if output == "" { return status }
     try { std.sys.Stdio.write_out("$output\n")? } catch { std.sys.IoError { .. } => { std.sys.Stdio.eprintln("Could not write output"); return 1 } }
     status
+}
+
+@derive(std.Json)
+struct Diagnostic {
+    @std.Json(rename: "type") kind: str = "meeting-finder.span",
+    operation: str,
+    traceId: str,
+    spanId: str,
+    durationMs: f64,
+    outcome: str,
+}
+
+fn tracing() -> bool needs { std.sys.Env } fails { FinderError } {
+    let name = "MEETING_FINDER_TRACE"
+    match std.sys.Env.var(name).unwrap_or("false").lower() {
+        "1" | "true" | "yes" | "on" => true,
+        "0" | "false" | "no" | "off" => false,
+        _ => fail path_error(name, "Invalid tracing configuration", "Set MEETING_FINDER_TRACE to true or false"),
+    }
+}
+
+fn trace(start: u64, operation: str, success: bool) needs { std.sys.Clock, std.sys.Stdio } {
+    let end = std.sys.Clock.now()
+    let span = Diagnostic {
+        operation: operation.clone(), durationMs: (end - start).to_f64() / 1000000.0,
+        outcome: if success { "Success" } else { "Failure" },
+        traceId: "${std.time.wall_ns()}", spanId: "$start",
+    }
+    std.sys.Stdio.eprintln(std.json.encode<Diagnostic>(span))
 }

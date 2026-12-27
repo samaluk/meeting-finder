@@ -97,9 +97,24 @@ fn invalid_request() -> FinderError {
     invalid("Invalid search request", "Provide dates, timezone, and duration within limits")
 }
 
-fn check_policy(p: Policy) fails { FinderError } {
-    if p.id.trim() == "" || !valid_weight(p.weight) { fail invalid_request() }
-    check_rule(p.attendance_rule)?
+fn at(path: Vec<std.json.Value>, key: str) -> Vec<std.json.Value> {
+    let parts = path.clone()
+    parts.push(field(key))
+    parts
+}
+
+fn item_path(key: str, i: u64) -> Vec<std.json.Value> {
+    [field(key), std.json.Value.Number { value: std.json.Number { text: "$i" } }]
+}
+
+fn issue(mut errors: Vec<Issue>, path: Vec<std.json.Value>, key: str, message: str) {
+    errors.push(Issue { path: at(path, key), message: message.clone() })
+}
+
+fn path_error(key: str, detail: str, resolution: str) -> FinderError {
+    let error = invalid(detail, resolution)
+    issue(mut error.issues, [], key, detail)
+    error
 }
 
 fn valid_weight(w: Option<i64>) -> bool {
@@ -107,13 +122,72 @@ fn valid_weight(w: Option<i64>) -> bool {
     n >= 1 && n <= 100
 }
 
-fn check_rule(rule: Option<meetings.Rule>) fails { FinderError } {
-    let valid = match rule.unwrap_or(.Full) {
-        .Full => true,
-        .Start { minutes } | .End { minutes } => minutes >= 1 && minutes <= 480,
-        .Percentage { percent } => percent >= 1 && percent <= 100,
+fn check_policy(p: Policy, path: Vec<std.json.Value>, mut errors: Vec<Issue>) {
+    if p.id.trim() == "" { issue(mut errors, path, "id", "Expected a nonempty identity") }
+    if !valid_weight(p.weight) { issue(mut errors, path, "weight", "Use a weight from 1 to 100") }
+    check_rule(p.attendance_rule, path, mut errors)
+}
+
+fn check_rule(rule: Option<meetings.Rule>, path: Vec<std.json.Value>, mut errors: Vec<Issue>) {
+    match rule.unwrap_or(.Full) {
+        .Full => {},
+        .Start { minutes } | .End { minutes } => if minutes < 1 || minutes > 480 {
+            issue(mut errors, at(path, "attendanceRule"), "minutes", "Use 1 to 480 minutes")
+        },
+        .Percentage { percent } => if percent < 1 || percent > 100 {
+            issue(mut errors, at(path, "attendanceRule"), "percent", "Use a percentage from 1 to 100")
+        },
     }
-    if !valid { fail invalid_request() }
+}
+
+fn check_details(zone: Option<str>, working: Option<Hours>, parent: Vec<std.json.Value>, mut errors: Vec<Issue>) needs { Zones } {
+    if zone is .Some(name) {
+        let valid: Option<Zone> = try { Zones.lookup(name)? }
+        if valid.is_none() { issue(mut errors, parent, "timeZone", "Expected a valid timezone") }
+    }
+    let .Some(h) = working else { return }
+    let path = at(parent, "workingHours")
+    if h.days.is_empty() || h.days.any({ d => d < 1 || d > 7 }) {
+        issue(mut errors, path, "days", "Provide working days from Monday 1 to Sunday 7")
+    }
+    for (key, value) in [("start", Option.Some(h.start.clone())), ("end", Option.Some(h.end.clone())),
+                          ("breakStart", h.break_start.clone()), ("breakEnd", h.break_end.clone())] {
+        if value is .Some(s) && (clock_seconds(s) ?? -1) < 0 { issue(mut errors, path, key, "Expected HH:MM") }
+    }
+    if h.start >= h.end { issue(mut errors, path, "end", "Working hours must end after they start") }
+    if h.break_start.is_some() != h.break_end.is_some() {
+        issue(mut errors, path, if h.break_start.is_none() { "breakStart" } else { "breakEnd" }, "Provide both break endpoints")
+    }
+    if h.break_start is .Some(start) && h.break_end is .Some(end) && start >= end {
+        issue(mut errors, path, "breakEnd", "The break must end after it starts")
+    }
+}
+
+fn decode_failure(doc: std.json.Value, bad: std.json.Bad) -> FinderError {
+    let error = invalid("Invalid request input", "Correct the indicated fields")
+    for key in ["participants", "overrides", "sources"] {
+        if nested(doc, key) is .List { items } {
+            for i in 0..items.len() {
+                let raw = std.json.encode<std.json.Value>(items.get(i))
+                try {
+                    match key {
+                        "participants" => { let _ = std.json.decode<Explicit>(raw)? },
+                        "overrides" => { let _ = std.json.decode<Policy>(raw)? },
+                        _ => { let _ = std.json.decode<Source>(raw)? },
+                    }
+                } catch {
+                    err => {
+                        let path = item_path(key, i)
+                        let name = err.path().unwrap_or(if key == "sources" { "ref" } else { "id" })
+                        if name == "percent" || name == "minutes" { path.push(field("attendanceRule")) }
+                        issue(mut error.issues, path, name, err.expected)
+                    },
+                }
+            }
+        }
+    }
+    if error.issues.is_empty() { issue(mut error.issues, [], bad.path().unwrap_or("request"), bad.expected) }
+    error
 }
 
 fn aliases(value: std.json.Value) -> std.json.Value fails { FinderError } {
@@ -144,7 +218,9 @@ fn decode_request(raw: [u8]) -> Request fails { FinderError } {
     }
     if !(doc is .Object { .. }) { fail invalid("Input must be a JSON object", "Provide a request matching schema") }
     if has_null(doc) { fail invalid_request() }
-    try { std.json.decode_bytes<Request>(raw)? } catch { _ => fail invalid_request() }
+    try { std.json.decode_bytes<Request>(raw)? } catch {
+        bad => std.json.decode<Request>(std.json.encode<std.json.Value>(canonical_numbers(doc))) ?? fail decode_failure(doc, bad),
+    }
 }
 
 fn has_null(value: std.json.Value) -> bool {
@@ -165,13 +241,17 @@ fn has_null(value: std.json.Value) -> bool {
 fn validate_request(raw: Request, searching: bool) -> Request needs { Zones } fails { FinderError } {
     let r = raw.clone()
     if r.group_aliases is .Some(value) { r.group_aliases = .Some(aliases(value)?) }
-    if r.start_date is .Some(date) { let _ = day_number(date)? }
-    if r.end_date is .Some(date) { let _ = day_number(date)? }
-    if r.time_zone is .Some(zone) { let _ = Zones.lookup(zone)? }
+    let errors: Vec<Issue> = []
+    for (key, date) in [("startDate", r.start_date.clone()), ("endDate", r.end_date.clone())] {
+        if date is .Some(value) {
+            let day: Option<i64> = try { day_number(value)? }
+            if day.is_none() || value.len != 10 { issue(mut errors, [], key, "Expected a real ISO date (YYYY-MM-DD)") }
+        } else if searching { issue(mut errors, [], key, "Required for search") }
+    }
+    check_details(r.time_zone, .None, [], mut errors)
     if searching {
-        if r.start_date.is_none() || r.end_date.is_none() || r.time_zone.is_none() || r.duration_minutes.is_none() {
-            fail invalid_request()
-        }
+        if r.time_zone.is_none() { issue(mut errors, [], "timeZone", "Required for search") }
+        if r.duration_minutes.is_none() { issue(mut errors, [], "durationMinutes", "Required for search") }
         r.step_minutes = .Some(r.step_minutes.unwrap_or(15))
         r.buffer_minutes = .Some(r.buffer_minutes.unwrap_or(0))
         r.min_attendance = .Some(r.min_attendance.unwrap_or(1))
@@ -182,31 +262,75 @@ fn validate_request(raw: Request, searching: bool) -> Request needs { Zones } fa
     let buffer = r.buffer_minutes.unwrap_or(0)
     let minimum = r.min_attendance.unwrap_or(1)
     let limit = r.max_results.unwrap_or(12)
-    if duration < 5 || duration > 480 || step < 5 || step > 60 || buffer < 0 || buffer > 120 ||
-       minimum < 1 || minimum > 100 || limit < 1 || limit > 50 { fail invalid_request() }
+    if duration < 5 || duration > 480 { issue(mut errors, [], "durationMinutes", "Use 5 to 480 minutes") }
+    if step < 5 || step > 60 { issue(mut errors, [], "stepMinutes", "Use 5 to 60 minutes") }
+    if buffer < 0 || buffer > 120 { issue(mut errors, [], "bufferMinutes", "Use 0 to 120 minutes") }
+    if minimum < 1 || minimum > 100 { issue(mut errors, [], "minAttendance", "Use 1 to 100 people") }
+    if limit < 1 || limit > 50 { issue(mut errors, [], "maxResults", "Use 1 to 50 results") }
     let sources = r.sources.clone().unwrap_or([])
     let participants = r.participants.clone().unwrap_or([])
     let overrides = r.overrides.clone().unwrap_or([])
-    if sources.len() > 20 || participants.len() > 100 || overrides.len() > 100 { fail invalid_request() }
+    if sources.len() > 20 { issue(mut errors, [], "sources", "Provide at most 20 sources") }
+    if participants.len() > 100 { issue(mut errors, [], "participants", "Provide at most 100 participants") }
+    if overrides.len() > 100 { issue(mut errors, [], "overrides", "Provide at most 100 overrides") }
+    for i in 0..sources.len() {
+        let s = sources[i]
+        let path = item_path("sources", i)
+        if s.reference.trim() == "" { issue(mut errors, path, "ref", "Expected a nonempty identity") }
+        if !valid_weight(s.weight) { issue(mut errors, path, "weight", "Use a weight from 1 to 100") }
+        match s.kind {
+            "chat_space" | "google_group" | "contact_group" | "person" | "emails" => {},
+            _ => issue(mut errors, path, "type", "Unknown source type"),
+        }
+    }
+    if r.participant_defaults is .Some(d) {
+        let path: Vec<std.json.Value> = [field("participantDefaults")]
+        check_rule(d.attendance_rule, path, mut errors)
+        check_details(d.time_zone, d.working_hours, path, mut errors)
+    }
+    for i in 0..participants.len() {
+        let p = participants[i]
+        let path = item_path("participants", i)
+        check_policy(p.policy, path, mut errors)
+        check_details(p.time_zone, p.working_hours, path, mut errors)
+        if p.calendar_ids is .Some(ids) {
+            if ids.is_empty() || ids.len() > 10 || ids.any({ id => id.trim() == "" }) {
+                issue(mut errors, path, "calendarIds", "Provide 1 to 10 nonempty calendar IDs")
+            }
+        }
+    }
+    for i in 0..overrides.len() { check_policy(overrides[i], item_path("overrides", i), mut errors) }
+    if !errors.is_empty() {
+        let error = invalid("Invalid request input", "Correct the indicated fields")
+        error.issues = errors
+        fail error
+    }
     if sources.is_empty() && participants.is_empty() {
         fail invalid("At least one source or participant is required", "Add an audience member")
     }
-    for source in sources {
-        if source.reference.trim() == "" || !valid_weight(source.weight) { fail invalid_request() }
-    }
-    if r.participant_defaults is .Some(d) {
-        check_rule(d.attendance_rule)?
-        if d.working_hours is .Some(hours) { validate_hours(hours)? }
-        if d.time_zone is .Some(zone) { let _ = Zones.lookup(zone)? }
-    }
-    for p in participants {
-        check_policy(p.policy)?
-        if p.working_hours is .Some(hours) { validate_hours(hours)? }
-        if p.time_zone is .Some(zone) { let _ = Zones.lookup(zone)? }
-        if p.calendar_ids is .Some(ids) {
-            if ids.is_empty() || ids.len() > 10 || ids.any({ id => id.trim() == "" }) { fail invalid_request() }
-        }
-    }
-    for p in overrides { check_policy(p)? }
     r
+}
+
+fn nested(obj: std.json.Value, key: str) -> std.json.Value { obj.get(key) ?? .Null }
+
+fn canonical_numbers(value: std.json.Value) -> std.json.Value {
+    match value {
+        .Object { keys, values } => {
+            let result = std.json.object()
+            for i in 0..keys.len() { result.push(keys.get(i), canonical_numbers(values.get(i))) }
+            result.finish()
+        },
+        .List { items } => {
+            let result = std.buf.new<std.json.Value>()
+            for i in 0..items.len() { result.push(canonical_numbers(items.get(i))) }
+            .List { items: move result }
+        },
+        .Number { .. } => {
+            if value.as_f64() is .Some(n) && n >= 0.0 && n <= 480.0 && n == n.to_i64().to_f64() {
+                return .Number { value: std.json.Number { text: "${n.to_i64()}" } }
+            }
+            value.clone()
+        },
+        _ => value.clone(),
+    }
 }

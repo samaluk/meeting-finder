@@ -6,8 +6,6 @@ fn property(obj: std.json.Value, key: str) -> Option<str> {
     .None
 }
 
-fn nested(obj: std.json.Value, key: str) -> std.json.Value { obj.get(key) ?? .Null }
-
 fn list_field(obj: std.json.Value, key: str, detail: str) -> Vec<std.json.Value> fails { FinderError } {
     let .List { items } = nested(obj, key) else { fail bad_response(detail) }
     [items.get(i).clone() for i in 0..items.len()]

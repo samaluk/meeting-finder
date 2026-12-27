@@ -88,15 +88,6 @@ fn search_window(a: Audience) -> Window needs { Zones } fails { FinderError } {
     Window { start: wall(zone, first, 0), end: wall(zone, last + 1, 0) }
 }
 
-fn validate_hours(hours: Hours) fails { FinderError } {
-    if hours.days.is_empty() || hours.days.any({ d => d < 1 || d > 7 }) ||
-        clock_seconds(hours.start)? >= clock_seconds(hours.end)? { fail invalid_request() }
-    if hours.break_start.is_some() != hours.break_end.is_some() { fail invalid_request() }
-    if hours.break_start is .Some(start) && hours.break_end is .Some(end) {
-        if clock_seconds(start)? >= clock_seconds(end)? { fail invalid_request() }
-    }
-}
-
 fn local_days(zone: Zone, hours: Hours, window: Window) -> Vec<meetings.Day> fails { FinderError } {
     let days: Vec<meetings.Day> = []
     let first = local_day(zone, window.start)

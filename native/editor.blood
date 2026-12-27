@@ -208,7 +208,7 @@ fn transition(mut m: Editor, a: Action, revision: u64) -> Effect fails { FinderE
             if a.kind == "response" { return complete(mut m, v)? }
             let err: Option<FinderError> = try { std.json.decode<FinderError>(v)? }
             m.pending = ""
-            m.message = if err is .Some(e) { "${e.detail}. ${e.resolution}" } else { "Request failed. Check the local server." }
+            m.message = if err is .Some(e) { error_message(e) } else { "Request failed. Check the local server." }
         },
         "example" => {
             m.mode = "demo"
@@ -252,7 +252,7 @@ fn screen(event: BrowserEvent) -> Screen {
     let effect = try { transition(mut model, event.action, event.revision)? } catch {
         err => {
             model.pending = ""
-            model.message = "${err.detail}. ${err.resolution}"
+            model.message = error_message(err)
             Effect {}
         },
     }
@@ -269,4 +269,17 @@ pub fn render_editor(request: [u8], mut response: [u8]) -> u64 {
     let bytes: [u8] = text
     if bytes.len() <= response.len() { let _ = std.slice.copy_bytes(mut response, bytes) }
     bytes.len()
+}
+
+fn error_message(error: FinderError) -> str {
+    let message = "${error.detail}. ${error.resolution}"
+    for entry in error.issues {
+        let parts: Vec<str> = []
+        for item in entry.path {
+            if item is .Str { value } { parts.push(value.clone()) }
+            else { parts.push(std.json.encode<std.json.Value>(item)) }
+        }
+        message.push(" · ${std.text.join(parts, ".")} — ${entry.message}")
+    }
+    message
 }

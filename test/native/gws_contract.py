@@ -185,6 +185,42 @@ class Provider(unittest.TestCase):
             err = self.run_cli("search", "-", data=query, status=1)
             self.assertEqual(err["code"], "provider_response_invalid")
 
+    def test_rejects_incomplete_expansions(self):
+        for value in ({"errors": [{"reason": "accessNotConfigured"}], "calendars": ["a"]},
+                      {"calendars": ["a", None]}, {"calendars": [""]}, {"calendars": []}):
+            self.stub({"groups": {"team@example.test": value}})
+            error = self.run_cli("resolve", "--group", "team@example.test", status=1)
+            self.assertNotIn("participants", error)
+            call, = self.calls()
+            self.assertEqual(call[:3], ["calendar", "freebusy", "query"])
+            self.assertEqual(json.loads(call[-1])["groupExpansionMax"], 100)
+        for token in (42, {}, ""):
+            self.stub({"spaces": [{"name": "spaces/partial"}], "nextPageToken": token})
+            self.assertEqual(self.run_cli("sources", status=1)["category"], "provider")
+        self.stub({"memberships": [{"state":"JOINED", "groupMember":{"name":"groups/no-alias"}}]})
+        self.assertIn("groupAliases", self.run_cli("resolve", "--space", "abc", status=1)["detail"])
+
+    def test_exact_continuity_and_offsets(self):
+        query = {"timeZone": "UTC", "startDate": "2030-01-07", "endDate": "2030-01-07",
+                 "durationMinutes": 60, "participantDefaults": {"timeZone": "UTC",
+                  "workingHours": {"start": "09:00", "end": "10:00", "days":[1]}},
+                 "participants": [{"id":"anchor"}, {"id":"partial","required":False,
+                    "attendanceRule":{"type":"percentage","percent":50}}]}
+        for start, end, expected in (("06:30:00", "07:00:00", True),
+                                     ("06:29:59.999999999", "07:00:00", False),
+                                     ("06:15:00", "06:45:00", False)):
+            self.stub({"timeMin":"2030-01-07T00:00:00Z", "timeMax":"2030-01-08T00:00:00Z",
+                       "calendars":{"anchor":{"busy":[]},"partial":{"busy":[
+                         {"start":f"2030-01-07T{start}-03:00","end":f"2030-01-07T{end}-03:00"}]}}})
+            result = self.run_cli("search", "-", data=query)
+            candidate, = result["candidates"]
+            self.assertEqual(candidate["participants"][1]["ruleSatisfied"], expected)
+            self.assertEqual(candidate["score"], 100 if expected else 50)
+        self.stub({})
+        query["participants"][0]["attendanceRule"] = {"type":"start", "minutes":61}
+        self.assertEqual(self.run_cli("search", "-", data=query, status=1)["code"], "invalid_search")
+        self.assertEqual(self.calls(), [])
+
     def test_conservative_evidence(self):
         query = {"timeZone": "UTC", "startDate": "2030-01-07", "endDate": "2030-01-07",
                  "durationMinutes": 60, "maxResults": 1, "participantDefaults": {"timeZone": "UTC"},
