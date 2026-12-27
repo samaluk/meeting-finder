@@ -3,6 +3,7 @@ namespace finder
 @derive(std.Json)
 struct EditorPerson {
     @std.Json(flatten: true) person: Person,
+    calendar_follows_id: bool,
     calendars: Option<str> = .None,
     days: Option<str> = .None,
 }
@@ -47,6 +48,10 @@ struct Screen {
     html: str,
 }
 
+fn editor_person(p: Person) -> EditorPerson {
+    EditorPerson { person: p.clone(), calendar_follows_id: p.calendar_ids == [p.id.clone()] }
+}
+
 fn editor_calendars(row: EditorPerson) -> Vec<str> {
     if row.calendars is .Some(raw) {
         return raw.replace(",", " ").replace(";", " ").split_whitespace()
@@ -54,8 +59,13 @@ fn editor_calendars(row: EditorPerson) -> Vec<str> {
     row.person.calendar_ids.clone()
 }
 
+fn edit_calendars(mut row: EditorPerson, raw: str) {
+    row.calendars = .Some(raw.clone())
+    row.calendar_follows_id = editor_calendars(row) == [row.person.id.clone()]
+}
+
 fn rename_person(mut row: EditorPerson, id: str) {
-    if editor_calendars(row) == [row.person.id.clone()] {
+    if row.calendar_follows_id {
         row.person.calendar_ids = [id.clone()]
         row.calendars = .None
     }
@@ -133,7 +143,7 @@ fn complete(mut m: Editor, raw: str) -> Effect fails { FinderError } {
     }
     if m.pending == "resolve" {
         let data = try { std.json.decode<Resolution>(raw)? } catch { _ => fail invalid_request() }
-        m.people = [EditorPerson { person: p.clone() } for p in data.audience.participants]
+        m.people = [editor_person(p) for p in data.audience.participants]
         m.dirty = false
         m.filter = ""
     } else if m.pending == "search" {
@@ -191,7 +201,7 @@ fn edit(mut m: Editor, a: Action) fails { FinderError } {
         "add" => {
             let people: Vec<Person> = []
             let _ = ensure_person(mut people, "person@example.test", Defaults { time_zone: m.rules.time_zone.clone() })?
-            m.people.push(EditorPerson { person: people[0].clone() })
+            m.people.push(editor_person(people[0]))
             m.filter = ""
         },
         "addSource" | "removeSource" | "clear" => {
@@ -215,7 +225,7 @@ fn edit(mut m: Editor, a: Action) fails { FinderError } {
             if i >= m.people.len() { fail invalid_request() }
             match a.kind {
                 "id" => rename_person(mut m.people[i], v),
-                "calendars" => m.people[i].calendars = .Some(v.clone()),
+                "calendars" => edit_calendars(mut m.people[i], v),
                 "days" => m.people[i].days = .Some(v.clone()),
                 _ => edit_person(mut m.people[i].person, a, m.rules.duration_minutes.unwrap_or(60))?,
             }

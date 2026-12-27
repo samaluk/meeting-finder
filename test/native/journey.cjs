@@ -7,16 +7,22 @@ const { spawn } = require("node:child_process");
 async function checkCalendarRename(page, url) {
   const field = (row, name) => page.locator(`#person-${row} [data-action="${name}"]`);
   await page.locator("#person-0 summary").click();
-  const calendars = field(0, "calendars");
+  await field(0, "calendars").fill("p@example.test");
+  const id = field(0, "id");
+  await id.press("Home");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Delete");
+  assert.equal(await id.inputValue(), "p@example.test");
+  await page.keyboard.type("0");
+  assert.equal(await id.inputValue(), "p0@example.test");
+  await page.locator("#person-1 summary").click();
+  const calendars = field(1, "calendars");
   await calendars.press("End");
   await page.keyboard.type("x");
-  assert.equal(await calendars.inputValue(), "p1@example.testx");
+  assert.equal(await calendars.inputValue(), "p2@example.testx");
   await page.keyboard.press("Backspace");
-  assert.equal(await calendars.inputValue(), "p1@example.test");
-  await field(0, "id").fill("new@example.test");
-  await page.locator("#person-1 summary").click();
-  await field(1, "calendars").fill("custom@example.test");
-  await field(1, "id").fill("second@example.test");
+  assert.equal(await calendars.inputValue(), "p2@example.test");
+  await field(1, "id").fill("new@example.test");
   await page.locator("#person-2 summary").click();
   await field(2, "calendars").fill("p3@example.test; other@example.test");
   await field(2, "id").fill("third@example.test");
@@ -31,8 +37,8 @@ async function checkCalendarRename(page, url) {
   await page.locator("[data-action=download]").click();
   const snapshot = JSON.parse(fs.readFileSync(await (await pending).path()));
   const expected = [
+    ["p0@example.test", ["p@example.test"]],
     ["new@example.test", ["new@example.test"]],
-    ["second@example.test", ["custom@example.test"]],
     ["third@example.test", ["p3@example.test", "other@example.test"]],
     ["p4@example.test", ["p4@example.test"]],
   ];
