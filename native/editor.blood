@@ -47,15 +47,26 @@ struct Screen {
     html: str,
 }
 
+fn editor_calendars(row: EditorPerson) -> Vec<str> {
+    if row.calendars is .Some(raw) {
+        return raw.replace(",", " ").replace(";", " ").split_whitespace()
+    }
+    row.person.calendar_ids.clone()
+}
+
+fn rename_person(mut row: EditorPerson, id: str) {
+    if editor_calendars(row) == [row.person.id.clone()] {
+        row.person.calendar_ids = [id.clone()]
+        row.calendars = .None
+    }
+    row.person.id = id.clone()
+}
+
 fn editor_snapshot(m: Editor) -> Request fails { FinderError } {
     let people: Vec<Explicit> = []
     for row in m.people {
         let p = row.person
-        let calendars = p.calendar_ids.clone()
         let hours = p.working_hours.clone()
-        if row.calendars is .Some(raw) {
-            calendars = raw.replace(",", " ").replace(";", " ").split_whitespace()
-        }
         if row.days is .Some(raw) {
             hours.days.clear()
             for part in raw.replace(",", " ").split_whitespace() {
@@ -71,7 +82,7 @@ fn editor_snapshot(m: Editor) -> Request fails { FinderError } {
                 attendance_rule: .Some(p.attendance_rule),
             },
             name: p.name.clone(), time_zone: .Some(p.time_zone.clone()),
-            calendar_ids: .Some(calendars), working_hours: .Some(hours),
+            calendar_ids: .Some(editor_calendars(row)), working_hours: .Some(hours),
         })
     }
     let r = m.rules.clone()
@@ -139,10 +150,6 @@ fn edit_person(mut p: Person, a: Action, duration: i64) fails { FinderError } {
     let amount = std.num.min<i64>(15, duration)
     match a.kind {
         "required" => p.required = v == "true",
-        "id" => {
-            if p.calendar_ids == [p.id.clone()] { p.calendar_ids = [v.clone()] }
-            p.id = v.clone()
-        },
         "zone" => p.time_zone = v.clone(),
         "weight" => p.weight = n,
         "rule" => p.attendance_rule = match v {
@@ -207,6 +214,7 @@ fn edit(mut m: Editor, a: Action) fails { FinderError } {
         _ => {
             if i >= m.people.len() { fail invalid_request() }
             match a.kind {
+                "id" => rename_person(mut m.people[i], v),
                 "calendars" => m.people[i].calendars = .Some(v.clone()),
                 "days" => m.people[i].days = .Some(v.clone()),
                 _ => edit_person(mut m.people[i].person, a, m.rules.duration_minutes.unwrap_or(60))?,
