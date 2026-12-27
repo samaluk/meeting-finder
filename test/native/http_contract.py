@@ -1,6 +1,7 @@
 import http.client
 import json
 import pathlib
+import select
 import subprocess
 import sys
 import unittest
@@ -14,10 +15,14 @@ class LocalAPI(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.server = subprocess.Popen(
-            [*CLI, "serve", "--demo", "--port", "0"],
+            [*CLI, "serve", "--demo", "--port", "0",
+             "--proxy-origin", "https://finder.example.test:8443",
+             "--config", str(ROOT / "requests/team.json")],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
         cls.addClassCleanup(cls.stop)
+        if not select.select([cls.server.stderr], [], [], 10)[0]:
+            raise TimeoutError("Local server did not announce a listening address")
         line = cls.server.stderr.readline()
         if "listening on " not in line:
             raise RuntimeError(line or cls.server.poll())
@@ -72,6 +77,18 @@ class LocalAPI(unittest.TestCase):
         resolution = self.request("POST", "/api/resolve", body=json.dumps(config),
                                   headers={"Content-Type": "application/json"})
         self.assertEqual(resolution["total"], 21)
+
+    def test_private_proxy(self):
+        for host in ("finder.example.test:8443", f"127.0.0.1:{self.port}"):
+            headers = {"Host": host, "Origin": "https://finder.example.test:8443"}
+            config = self.request("GET", "/api/v1/config", headers=headers)
+            self.assertEqual(config["request"], json.loads((ROOT / "requests/team.json").read_text()))
+        for host, origin in (
+            ("elsewhere.example.test:8443", "https://finder.example.test:8443"),
+            ("finder.example.test:8443", "http://finder.example.test:8443"),
+            ("finder.example.test:8443", "https://finder.example.test"),
+        ):
+            self.request("GET", "/api/v1/config", 403, headers={"Host": host, "Origin": origin})
 
     def test_protocol(self):
         self.request("GET", "/api/search", 405)

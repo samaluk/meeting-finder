@@ -73,7 +73,18 @@ fn dispatch(req: http.Request, prepared: Option<Request>) -> http.Response
     http.Response.json<Resolution>(200, Resolution { mode: "demo", audience })
 }
 
-layer LocalApi(port: u16, prepared: Option<Request>): http.App
+fn proxy_origin(raw: str) -> str fails { FinderError } {
+    let url: Option<std.url.Url> = try { std.url.parse(raw)? }
+    if url is .Some(u) && u.scheme == "https" && u.host != "" && u.path == "/" &&
+        u.userinfo == "" && u.query.is_none() && u.fragment.is_none() {
+        return u.origin()
+    }
+    let err = invalid("Invalid proxy origin", "Use an HTTPS origin without a path, credentials, query, or fragment")
+    err.issues.push(Issue { path: [field("proxyOrigin")], message: "Expected an HTTPS origin" })
+    fail err
+}
+
+layer LocalApi(port: u16, prepared: Option<Request>, proxy: Option<str>): http.App
     needs { Zones, std.sys.Clock, Directory, CalendarAvailability }
 {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
@@ -88,22 +99,29 @@ layer LocalApi(port: u16, prepared: Option<Request>): http.App
 
     fn handle(mut req: http.Request) -> http.Response {
         let host = req.header("host").unwrap_or("")
-        if host != "127.0.0.1:$port" && host != "localhost:$port" {
-            return reject(403, "Host is not allowed")
+        let local = host == "127.0.0.1:$port" || host == "localhost:$port"
+        if !local && proxy != .Some("https://$host") {
+            return problem(403, invalid("Host is not allowed", "Use the local server or configured proxy origin"))
         }
-        if req.header("origin") is .Some(origin) && origin != "http://$host" {
-            return reject(403, "Origin is not allowed")
+        if req.header("origin") is .Some(origin) && !(local && origin == "http://$host") && proxy != .Some(origin.clone()) {
+            return problem(403, invalid("Origin is not allowed", "Use the local server or configured proxy origin"))
         }
         let answer = try { dispatch(req, prepared)? } catch {
             err => problem(if err.category == "provider" { 502 } else { 400 }, err),
         }
-        answer.with_header("X-Content-Type-Options", "nosniff").with_header("Cache-Control", "no-store")
+        answer.with_header("X-Content-Type-Options", "nosniff")
+            .with_header("Cache-Control", "no-store")
+            .with_header("X-Frame-Options", "DENY")
+            .with_header("Referrer-Policy", "no-referrer")
+            .with_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
     }
 }
 
 fn serve(opts: Arguments) needs { Zones, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } fails { FinderError } {
     let port: i64 = 4310
+    let proxy: Option<str> = .None
     for flag in opts.flags {
+        if flag.key == "--proxy-origin" { proxy = .Some(proxy_origin(flag.value)?); continue }
         if flag.key != "--port" { fail invalid("Unsupported option: ${flag.key}", "Use --port or --config") }
         port = number(flag.value)?
     }
@@ -119,7 +137,7 @@ fn serve(opts: Arguments) needs { Zones, std.sys.Fs, std.sys.Stdio, std.sys.Cloc
         let bound = std.sys.Net.local_port(listener)?
         let signals = std.sys.Signals.open([.Int, .Term])?
         defer signals.close() ?? ()
-        provide { DemoDirectory, DemoCalendar, LocalApi(bound, prepared) } {
+        provide { DemoDirectory, DemoCalendar, LocalApi(bound, prepared, proxy) } {
             let options = http.ServeOptions { config: http.Config { max_body: MAX_INPUT + 1 } }
             std.sys.Stdio.eprintln("meeting-finder listening on http://127.0.0.1:$bound")
             http.serve_on_signals(listener, signals, options, { _ => .Continue })?
