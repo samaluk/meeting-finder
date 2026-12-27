@@ -24,6 +24,8 @@ Run `hk check --all` for the full CI gate or `vp check` for format, lint, and Ty
 
 The test suite covers the domain facade, CLI process contract, provider processes, HTTP contract, and Effect UI views and updates. Live-provider tests use Google-shaped fixtures and fake processes, without credentials or real calendar queries. Effect diagnostics remain enabled. The pinned HTTP and process APIs report upstream instability warnings.
 
+For the in-progress Blood rewrite, see the [native demo commands and parity checks](docs/development.md#native-blood-demo).
+
 ## Access over Tailscale
 
 To access the app from another device on your tailnet, use a dedicated Tailscale Serve HTTPS port and declare its exact origin:

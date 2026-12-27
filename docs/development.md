@@ -48,6 +48,35 @@ vp run effect:diagnostics
 vp run build
 ```
 
+### Native Blood demo
+
+The [issue #20](https://github.com/samaluk/meeting-finder/issues/20) work runs alongside the Bun application. On Linux with mise, Clang, LLD and system tzdata installed, build and try the native executable from the repository root.
+
+```sh
+scripts/engine.sh native
+dist/meeting-finder init --demo
+dist/meeting-finder resolve --demo test/native/requests/team.json
+dist/meeting-finder search --demo test/native/requests/fold.json
+dist/meeting-finder search --demo test/native/requests/weighted.json --text
+dist/meeting-finder serve --demo --port 4310
+```
+
+The demo API binds to loopback. From another terminal, run `curl --json @test/native/requests/weighted.json http://127.0.0.1:4310/api/search`. Stop it with Ctrl-C. The native binary needs no Bun, Node or Google credentials. Keep using the existing Bun entry point for live providers, the local editor, schema and agent discovery.
+
+The workspace locks Blood and its time and HTTP packages to 0.0.22. The native process reads TZif files from the operating system. It uses the earlier offset for repeated local times and the pre-transition offset for skipped local times. The engine receives elapsed nanoseconds relative to the start of the search window. TLS termination stays with the private proxy.
+
+The static demo compiles the same application with a fixed UTC clock and fictional calendars. Its WebAssembly entry point takes a model and one action and returns the next model, result and rendered HTML. Names and calendar evidence come from the built-in scenario. The browser supplies DOM events, focus, clipboard and WebAssembly bindings. Regenerate the committed module with `scripts/engine.sh site` when its reachable Blood code changes.
+
+`python3 test/native/parity.py` and `python3 test/native/http_contract.py` exercise the current app. Append `dist/meeting-finder` to either command to exercise the native build. The CLI comparison checks the exit code and complete search JSON, checking the changing UTC timestamp separately. The HTTP tests bind ephemeral loopback ports and use synthetic inputs.
+
+To repeat the timing comparison, run `python3 test/native/timings.py` after building the binary and installing the existing app’s dependencies. Each measurement includes process startup, input and output. After one warm-up, the script alternates launch order for ten runs, compares the JSON and reports median elapsed milliseconds. Searches cover five days with twelve requested options. These measurements on one Linux x64 development host are examples, with no latency guarantee.
+
+| Operation              | Bun 1.4.2 | Native Blood 0.0.22 |
+| ---------------------- | --------: | ------------------: |
+| Start and print help   | 205.92 ms |             0.67 ms |
+| Search with 21 people  | 274.27 ms |             1.60 ms |
+| Search with 100 people | 297.31 ms |             4.51 ms |
+
 ### Search engine
 
 The scheduling rules are Blood sources under `src/search/engine/rules/`, compiled into a committed WebAssembly module. The script installs the pinned toolchain into `~/.cache/meeting-finder` on first use: about 330 MB to download and 1 GB on disk. The lockfile covers Linux on x64 and arm64, and macOS on arm64. Linux x64 is the reference platform for byte-identical rebuilds. Among the repository checks, only `hk check --all` and the pre-push hook need the toolchain.
