@@ -49,10 +49,14 @@ class LocalAPI(unittest.TestCase):
             data = response.read()
             self.assertEqual(response.status, status, data[:300])
             self.assertIsNone(response.getheader("Access-Control-Allow-Origin"))
+            self.assertEqual(response.getheader("Cache-Control"), "no-store")
+            self.assertEqual(response.getheader("X-Frame-Options"), "DENY")
             if status >= 400:
                 self.assertEqual(response.headers.get_content_type(), "application/problem+json", data[:200])
                 if status == 405:
-                    self.assertEqual(response.getheader("Allow"), "POST")
+                    self.assertEqual(response.getheader("Allow"), "POST" if route.endswith("/search") else "GET")
+            if method == "HEAD":
+                return self.assertEqual(data, b"")
             if mime:
                 self.assertEqual(response.headers.get_content_type(), mime)
                 return data.decode()
@@ -75,6 +79,7 @@ class LocalAPI(unittest.TestCase):
 
     def test_sources(self):
         result = self.request("GET", "/api/v1/sources?kind=contact_group&mode=demo")
+        self.assertEqual(set(result), {"sources", "mode"})
         self.assertEqual(result["sources"][0]["id"], "demo-label")
         config = self.request("GET", "/api/v1/config")
         resolution = self.request("POST", "/api/resolve", body=json.dumps(config),
@@ -112,8 +117,17 @@ class LocalAPI(unittest.TestCase):
         ):
             self.request("GET", "/api/v1/config", 403, headers={"Host": host, "Origin": origin})
 
+    def test_streamed_bodies(self):
+        headers = {"Content-Type": "application/json"}
+        result = self.request("POST", "/api/resolve", 200, [b'{"partici', b'pants":[{"id":"a"}]}'], headers)
+        self.assertEqual(result["total"], 1)
+        self.request("POST", "/api/search", 413, [b"x" * 65536, b"x" * 65537], headers)
+        self.request("POST", "/api/search", 400, b'{"mode":null}', headers)
+
     def test_protocol(self):
         self.request("GET", "/api/search", 405)
+        self.request("POST", "/api/v1/config", 405)
+        self.request("HEAD", "/api/v1/config", 405)
         self.request("GET", "/unknown", 404)
         self.request("GET", "/api/v1/config", 403, headers={"Origin": "https://example.test"})
         self.request("GET", "/api/v1/config", 403, headers={"Host": "example.test"})

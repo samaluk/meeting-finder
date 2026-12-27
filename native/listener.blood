@@ -35,7 +35,7 @@ fn advance(mut peer: Connection, server: Server, signals: std.sys.SignalWatcher,
         }
         if peer.state.tx.len() >= 12 && (std.bytes.to_str(peer.state.tx.view_range(0, 12)) ?? "") == "HTTP/1.1 413" {
             peer.state.tx.clear()
-            http.write_response(mut peer.state.tx, reject(413, "Request body is too large"), now.date, true, .Full)
+            http.write_response(mut peer.state.tx, private_response(reject(413, "Request body is too large")), now.date, true, .Full)
         }
     }
     if peer.state.phase() is .Writing { .. } {
