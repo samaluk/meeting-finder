@@ -149,10 +149,18 @@ class Provider(unittest.TestCase):
         person = {"responses": [{"person": {
             "resourceName": "people/abc", "emailAddresses": [{"value": "A@example.test"}],
         }}]}
-        self.stub(groups, group, person)
-        result = self.run_cli("resolve", "--contacts", "Work")
-        self.assertEqual(result["total"], 1)
-        self.assertEqual(result["participants"][0]["id"], "a@example.test")
+        for reference, replies in (("Work", [groups, group, person]), ("contactGroups/team", [group, person])):
+            with self.subTest(reference=reference):
+                self.stub(*replies)
+                result = self.run_cli("resolve", "--contacts", reference)
+                self.assertEqual(result["total"], 1)
+                self.assertEqual(result["participants"][0]["id"], "a@example.test")
+                calls = self.calls()
+                self.assertEqual(len(calls), len(replies))
+                self.assertEqual(calls[-2][:-1], ["people", "contactGroups", "get", "--params"])
+                self.assertEqual(json.loads(calls[-2][-1]), {
+                    "resourceName": "contactGroups/team", "maxMembers": 100, "groupFields": "name,memberCount",
+                })
         for responses in (
             [groups, group | {"memberCount": 2}],
             [{"contactGroups": groups["contactGroups"] * 2}],

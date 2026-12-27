@@ -125,7 +125,7 @@ fn people_lookup(resources: Vec<str>, mut members: Vec<Member>) needs { Gws } fa
 struct ContactQuery {
     resource_name: str,
     max_members: u64 = 100,
-    group_fields: str = "name,memberResourceNames,memberCount",
+    group_fields: str = "name,memberCount",
 }
 
 fn contacts(reference: str) -> Vec<Member> needs { Gws } fails { FinderError } {
