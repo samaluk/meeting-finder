@@ -20,8 +20,11 @@ engine_mise() {
 
 browser() (
   cd "$ROOT/browser/$1"
+  # Blood 0.0.22 forces ThinLTO in release mode. Its output varies with object
+  # filenames. Optimize each module for size and strip linker metadata separately.
   BLOOD_CC="$WASI/bin/clang" BLOOD_WASM_LD="$WASI/bin/wasm-ld" "$BLOOD" build "$1.root" \
-    --emit cdylib --opt z --target wasm32-unknown-unknown -o "$OUT/$1.wasm" >&2
+    --dev --opt z --lto off --emit cdylib --target wasm32-unknown-unknown -o "$OUT/$1.raw.wasm" >&2
+  "$WASI/bin/llvm-strip" --strip-all "$OUT/$1.raw.wasm" -o "$OUT/$1.wasm"
   printf 'export const %s_WASM_BASE64 =\n  "%s";\n' "$2" \
     "$(base64 <"$OUT/$1.wasm" | tr -d '\n')" >"$OUT/$1.generated.js"
 )

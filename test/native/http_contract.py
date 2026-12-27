@@ -105,6 +105,11 @@ class LocalAPI(unittest.TestCase):
         self.assertIn("Meeting Finder", self.request("GET", "/", mime="text/html"))
         self.request("GET", "/assets/../schema.json", 404)
 
+    def test_embedded_editor(self):
+        module = self.request("GET", "/assets/editor.generated.js", mime="text/javascript")
+        expected = ROOT.parents[1] / "web/assets/editor.generated.js"
+        self.assertTrue(module.encode() == expected.read_bytes(), "Embedded editor differs from the web build")
+
     def test_private_proxy(self):
         for host in ("finder.example.test:8443", f"127.0.0.1:{self.port}"):
             headers = {"Host": host, "Origin": "https://finder.example.test:8443"}
