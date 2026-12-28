@@ -61,6 +61,7 @@ struct Model {
     preset: str = "partial",
     settings: Vec<Setting> = [],
     selected: u64 = 0,
+    clipboard: Clipboard = Clipboard {},
 }
 
 @derive(std.Json)
@@ -130,9 +131,18 @@ fn example_request(people: Vec<Example>, model: Model) -> Request {
 }
 
 fn interact(event: Event) -> Page fails { FinderError } {
+    let model = event.model.clone()
+    if event.action.kind == "copy" {
+        let copy = start_copy(mut model.clipboard, INSTALL_COMMANDS)
+        return Page { model, copy }
+    }
+    if event.action.kind == "copySucceeded" || event.action.kind == "copyFailed" {
+        let feedback = finish_copy(mut model.clipboard, event.action)
+        return Page { model, feedback }
+    }
+    model.clipboard.pending = ""
     let day = day_number(EXAMPLE_DATE)? * DAY
     let people = examples(day)
-    let model = event.model.clone()
     update(mut model, event.action, people)?
     provide { UtcZones, ExampleClock(day), DemoDirectory, ExampleCalendar(people) } {
         let request = validate_request(example_request(people, model), true)?

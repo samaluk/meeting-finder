@@ -11,9 +11,41 @@ const candidates = element("candidates");
 const presets = document.querySelectorAll<HTMLButtonElement>("[data-preset]");
 let model: unknown;
 
-const dispatch = async (kind: string, value?: string, index?: number) => {
+const status = element("copy-status");
+const fallback = element("fallback-install-commands");
+const commands = element("install-commands");
+
+async function writeClipboard(source: string, attempt: number) {
   try {
-    const page = await render({ kind, value: value ?? "", index: index ?? 0 }, model);
+    await navigator.clipboard.writeText(element(source).textContent ?? "");
+  } catch {
+    dispatch("copyFailed", "", attempt);
+    return;
+  }
+  dispatch("copySucceeded", "", attempt);
+}
+
+const dispatch = (kind: string, value?: string, index?: number) => {
+  try {
+    const page = render({ kind, value: value ?? "", index: index ?? 0 }, model);
+    model = page.model;
+    if (page.feedback) {
+      status.textContent = page.feedback.message;
+      if (page.feedback.fallback && fallback instanceof HTMLTextAreaElement) {
+        fallback.value = element(page.feedback.fallback).textContent ?? "";
+        commands.hidden = true;
+        fallback.hidden = false;
+      }
+      return;
+    }
+    if (!page.copy && !page.rows) return;
+    status.textContent = "";
+    commands.hidden = false;
+    fallback.hidden = true;
+    if (page.copy) {
+      void writeClipboard(page.copy, page.model.clipboard.attempt);
+      return;
+    }
     const focused = document.activeElement;
     const control =
       focused instanceof HTMLElement
@@ -21,7 +53,6 @@ const dispatch = async (kind: string, value?: string, index?: number) => {
             (key) => focused.dataset[key] !== undefined,
           )
         : undefined;
-    model = page.model;
     people.innerHTML = page.rows;
     summary.innerHTML = page.summary;
     candidates.innerHTML = page.candidates;
@@ -47,27 +78,16 @@ people.addEventListener("change", ({ target }) => {
       target instanceof HTMLInputElement && target.type === "checkbox"
         ? String(target.checked)
         : target.value;
-    void dispatch(kind, value, Number(index));
+    dispatch(kind, value, Number(index));
   }
 });
 presets.forEach((button) =>
-  button.addEventListener("click", () => void dispatch("preset", button.dataset.preset)),
+  button.addEventListener("click", () => dispatch("preset", button.dataset.preset)),
 );
 candidates.addEventListener("click", ({ target }) => {
   if (!(target instanceof Element)) return;
   const button = target.closest<HTMLButtonElement>("[data-candidate]");
-  if (button) void dispatch("candidate", "", Number(button.dataset.candidate));
+  if (button) dispatch("candidate", "", Number(button.dataset.candidate));
 });
-element("copy-install").addEventListener("click", () => {
-  Promise.resolve()
-    .then(() => navigator.clipboard.writeText(element("install-commands").textContent ?? ""))
-    .then(
-      () => {
-        element("copy-status").textContent = "Commands copied";
-      },
-      () => {
-        element("copy-status").textContent = "Select the commands above to copy them";
-      },
-    );
-});
-void dispatch("preset", "partial");
+element("copy-install").addEventListener("click", () => dispatch("copy"));
+dispatch("preset", "partial");

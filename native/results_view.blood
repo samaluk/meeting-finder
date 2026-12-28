@@ -32,9 +32,14 @@ fn option_view(c: Candidate, r: SearchResult, mode: str, index: u64, valid: bool
     let html = "<details class='option $category' id='option-$index'$open><summary><span class='day'>${time_tag(c.interval.start, zone, "day")}</span><span class='time'>${time_tag(c.interval.start, zone, "clock")} – ${time_tag(c.interval.end, zone, "clock")}</span><span class='fit'>$fit</span><span class='score'>${c.score}%</span></summary>"
     html.push("<div class='option-body'><div class='option-meta'><span>Weight ${c.available_weight} of ${c.total_weight}</span>")
     if valid { html.push("<button class='button secondary small' data-action='copy' data-index='$index'>Copy proposal</button>") }
-    html.push("</div><div id='proposal-$index' class='attendance'>")
+    html.push("</div>")
+    if valid {
+        html.push("<textarea hidden readonly rows='8' id='fallback-proposal-$index' aria-label='Proposal text' aria-describedby='status'></textarea>")
+    }
+    let source = if valid { " id='proposal-$index'" } else { "" }
+    html.push("<div$source class='attendance'>")
     let simulated = if mode == "demo" { "Simulated proposal · " } else { "" }
-    html.push("<span hidden>$simulated${time_tag(c.interval.start, zone)} – ${time_tag(c.interval.end, zone)} (${escaped(zone)})\nAttendance ${c.available_count}/${r.audience.total} · coverage ${c.score}%\n</span>")
+    if valid { html.push("<span hidden>$simulated${time_tag(c.interval.start, zone)} – ${time_tag(c.interval.end, zone)} (${escaped(zone)})\nAttendance ${c.available_count}/${r.audience.total} · coverage ${c.score}%\n</span>") }
     for required in [true, false] {
         let title = if required { "Required" } else { "Optional" }
         let rows = ""
@@ -45,9 +50,12 @@ fn option_view(c: Candidate, r: SearchResult, mode: str, index: u64, valid: bool
         }
         if rows != "" { html.push("<div><h4>$title\n</h4><ul class='attendees'>$rows</ul></div>") }
     }
-    let conflicts = [escaped(o.participant_id) for o in c.participants if !o.rule_satisfied]
-    let names = if conflicts.is_empty() { "None" } else { std.text.join(conflicts, ", ") }
-    html.push("<span hidden>Conflicts: $names\nNo event, invitation, or message was sent.</span></div></div></details>")
+    if valid {
+        let conflicts = [escaped(o.participant_id) for o in c.participants if !o.rule_satisfied]
+        let names = if conflicts.is_empty() { "None" } else { std.text.join(conflicts, ", ") }
+        html.push("<span hidden>Conflicts: $names\nNo event, invitation, or message was sent.</span>")
+    }
+    html.push("</div></div></details>")
     html
 }
 

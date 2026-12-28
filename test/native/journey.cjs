@@ -3,6 +3,71 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
 const { spawn } = require("node:child_process");
+const { checkClipboard } = require("./clipboard.cjs");
+
+async function checkProposalCopy(page) {
+  const action = (kind) => page.locator(`[data-action="${kind}"]`).first();
+  const status = page.locator("#status");
+  await page.locator(".person").first().waitFor();
+  await action("maxResults").fill("3");
+  await action("search").click();
+  const proposals = [];
+  for (const index of [0, 1]) {
+    const option = page.locator("#option-" + index);
+    await option.locator("summary").click();
+    const text = await option.locator("#proposal-" + index).textContent();
+    assert.match(text, /^Simulated proposal · .*2030.*\(America\/Santiago\)\nAttendance /);
+    assert.doesNotMatch(text, /2030-01-07T/);
+    assert.match(
+      text,
+      /Required\n[\s\S]+Optional\n[\s\S]+Conflicts: .*\nNo event, invitation, or message was sent\.$/,
+    );
+    proposals.push({ button: option.locator("[data-action=copy]"), text });
+  }
+  assert.notEqual(proposals[0].text, proposals[1].text);
+  await checkClipboard(page, proposals[0], proposals[1], status, "Proposal copied");
+  assert.equal(await page.locator(".option[open]").count(), 2);
+  const ime = await page.context().newCDPSession(page);
+  await action("filter").focus();
+  await ime.send("Input.imeSetComposition", {
+    text: "Person 2",
+    selectionStart: 8,
+    selectionEnd: 8,
+  });
+  const composing = await action("filter").elementHandle();
+  await proposals[0].button.evaluate((button) => button.click());
+  await status.filter({ hasText: "Proposal copied" }).waitFor();
+  assert(await composing.evaluate((el) => document.activeElement === el));
+  assert.equal(await page.locator(".person").count(), 21);
+  await ime.send("Input.insertText", { text: "Person 20" });
+  await ime.detach();
+  assert.equal(await action("filter").inputValue(), "Person 20");
+  assert.equal(await page.locator(".person").count(), 1);
+  await action("filter").fill("");
+  await proposals[0].button.evaluate((button) => {
+    button.click();
+    document.querySelector("[data-action=search]").click();
+  });
+  await page.locator(".option").first().waitFor();
+  assert.equal(await status.textContent(), "");
+  assert.equal(await page.locator("textarea[readonly]:visible").count(), 0);
+  await page.locator("#option-0 summary").click();
+  await page.locator("#person-0 summary").click();
+  await action("copy").evaluate(async (button) => {
+    button.click();
+    const id = document.querySelector("[data-action=id]");
+    id.value = "changed@example.test";
+    id.dispatchEvent(new Event("input", { bubbles: true }));
+    document.querySelector("[data-action=id]").select();
+    await navigator.clipboard.readText();
+  });
+  assert.equal(await status.textContent(), "");
+  assert.equal(await page.locator(".option").count(), 0);
+  assert.equal(
+    await action("id").evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd)),
+    "changed@example.test",
+  );
+}
 
 async function checkCalendarRename(page, url) {
   const field = (row, name) => page.locator(`#person-${row} [data-action="${name}"]`);
@@ -63,6 +128,8 @@ const server = spawn(
     for (const width of [1366, 390]) {
       const page = await browser.newPage({
         viewport: { width, height: 850 },
+        locale: width < 500 ? "es-CL" : "en-US",
+        timezoneId: "America/Santiago",
         permissions: ["clipboard-read", "clipboard-write"],
       });
       const failures = [];
@@ -87,6 +154,8 @@ const server = spawn(
       );
       try {
         await page.goto(url);
+        await checkProposalCopy(page);
+        await page.reload();
         await checkCalendarRename(page, url);
         await page.reload();
         const action = (k) => page.locator('[data-action="' + k + '"]').first();

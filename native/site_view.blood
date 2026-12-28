@@ -3,10 +3,12 @@ namespace finder
 @derive(std.Json)
 struct Page {
     model: Model,
-    result: Option<SearchResult>,
-    rows: str,
-    summary: str,
-    candidates: str,
+    result: Option<SearchResult> = .None,
+    rows: str = "",
+    summary: str = "",
+    candidates: str = "",
+    copy: str = "",
+    feedback: Option<CopyFeedback> = .None,
 }
 
 fn rule_options(rule: meetings.Rule) -> str {

@@ -81,23 +81,40 @@ function draw(html) {
 }
 
 const status = document.getElementById("status");
-function dispatch(kind, value = "", index = 0, revision = 0) {
+async function writeClipboard(source, attempt) {
+  try {
+    await navigator.clipboard.writeText(document.getElementById(source).textContent);
+  } catch {
+    dispatch("copyFailed", "", attempt);
+    return;
+  }
+  dispatch("copySucceeded", "", attempt);
+}
+
+function dispatch(kind, value = "", index = 0, revision = model.revision ?? 0) {
   try {
     const page = run({ model, action: { kind, value, index }, revision });
     if (model.revision !== page.model.revision) controller?.abort();
     model = page.model;
-    const { path, body, copy, download } = page.effect;
-    status.textContent = "";
+    const { path, body, copy, download, feedback } = page.effect;
     if (copy) {
-      const node = document.getElementById(copy);
-      if (node)
-        navigator.clipboard.writeText(node.textContent).then(
-          () => (status.textContent = "Proposal copied"),
-          () =>
-            (status.textContent = "Clipboard unavailable. Select and copy the proposal manually."),
-        );
+      status.textContent = "";
+      for (const box of root.querySelectorAll(".option textarea[readonly]:not([hidden])"))
+        box.hidden = true;
+      void writeClipboard(copy, model.clipboard.attempt);
       return;
     }
+    if (feedback) {
+      status.textContent = feedback.message;
+      if (feedback.fallback) {
+        const box = document.getElementById("fallback-" + feedback.fallback);
+        box.value = document.getElementById(feedback.fallback).textContent;
+        box.hidden = false;
+      }
+      return;
+    }
+    if (!page.html) return;
+    status.textContent = "";
     if (download) {
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([download], { type: "application/json" }));

@@ -1,0 +1,34 @@
+namespace finder
+
+const INSTALL_COMMANDS: str = "install-commands"
+
+@derive(std.Json)
+struct Clipboard {
+    attempt: u64 = 0,
+    pending: str = "",
+}
+
+@derive(std.Json)
+struct CopyFeedback {
+    message: str,
+    fallback: str = "",
+}
+
+fn start_copy(mut clipboard: Clipboard, source: str) -> str {
+    clipboard.attempt += 1
+    clipboard.pending = source.clone()
+    source.clone()
+}
+
+fn finish_copy(mut clipboard: Clipboard, action: Action) -> Option<CopyFeedback> {
+    if clipboard.pending == "" || clipboard.attempt != action.index { return .None }
+    let source = clipboard.pending.clone()
+    clipboard.pending = ""
+    let commands = source == INSTALL_COMMANDS
+    if action.kind == "copySucceeded" {
+        return .Some(CopyFeedback { message: if commands { "Commands copied" } else { "Proposal copied" } })
+    }
+    let message = if commands { "Clipboard unavailable. Select and copy the commands manually." }
+        else { "Clipboard unavailable. Select and copy the proposal manually." }
+    .Some(CopyFeedback { message, fallback: source })
+}

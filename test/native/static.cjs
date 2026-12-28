@@ -2,6 +2,7 @@ const { chromium } = require("playwright-core");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
+const { checkClipboard } = require("./clipboard.cjs");
 const csp = JSON.parse(fs.readFileSync("vercel.json")).headers[0].headers[0].value;
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
@@ -29,7 +30,19 @@ const csp = JSON.parse(fs.readFileSync("vercel.json")).headers[0].headers[0].val
       await page.locator(".person-row").first().waitFor();
       assert.equal(await page.locator("[data-slot]").count(), 72);
       assert.match(await page.locator("#summary").textContent(), /85.7%/);
-      await page.locator('[data-preset="required"]').click();
+      const commands = {
+        button: page.locator("#copy-install"),
+        text: await page.locator("#install-commands").textContent(),
+      };
+      assert.match(commands.text, /scripts\/engine.sh install/);
+      const status = page.locator("#copy-status");
+      await checkClipboard(page, commands, commands, status, "Commands copied");
+      await commands.button.evaluate(async (button) => {
+        button.click();
+        document.querySelector('[data-preset="required"]').click();
+        await navigator.clipboard.readText();
+      });
+      assert.equal(await status.textContent(), "");
       assert.match(await page.locator("#summary").textContent(), /Blocked/);
       await page.locator('[data-candidate="1"]').click();
       assert.equal(await page.locator('[data-candidate="1"]').getAttribute("aria-pressed"), "true");
