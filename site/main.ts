@@ -12,8 +12,11 @@ const presets = document.querySelectorAll<HTMLButtonElement>("[data-preset]");
 let model: unknown;
 
 const status = element("copy-status");
+const manualInstruction = status.textContent;
+const copy = element("copy-install");
 const fallback = element("fallback-install-commands");
 const commands = element("install-commands");
+commands.textContent = fallback.textContent;
 
 async function writeClipboard(source: string, attempt: number) {
   try {
@@ -31,14 +34,14 @@ const dispatch = (kind: string, value?: string, index?: number) => {
     model = page.model;
     if (page.feedback) {
       status.textContent = page.feedback.message;
-      if (page.feedback.fallback && fallback instanceof HTMLTextAreaElement) {
-        fallback.value = element(page.feedback.fallback).textContent ?? "";
+      if (page.feedback.fallback) {
         commands.hidden = true;
         fallback.hidden = false;
       }
       return;
     }
     if (!page.copy && !page.rows) return;
+    copy.removeAttribute("disabled");
     status.textContent = "";
     commands.hidden = false;
     fallback.hidden = true;
@@ -65,6 +68,10 @@ const dispatch = (kind: string, value?: string, index?: number) => {
         ?.focus({ preventScroll: true });
     }
   } catch {
+    copy.setAttribute("disabled", "");
+    commands.hidden = true;
+    fallback.hidden = false;
+    status.textContent = manualInstruction;
     summary.textContent = "The simulated search could not run. Pick a scenario to try again.";
     candidates.replaceChildren();
   }
@@ -89,5 +96,5 @@ candidates.addEventListener("click", ({ target }) => {
   const button = target.closest<HTMLButtonElement>("[data-candidate]");
   if (button) dispatch("candidate", "", Number(button.dataset.candidate));
 });
-element("copy-install").addEventListener("click", () => dispatch("copy"));
+copy.addEventListener("click", () => dispatch("copy"));
 dispatch("preset", "partial");

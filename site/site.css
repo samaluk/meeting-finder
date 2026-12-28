@@ -749,7 +749,11 @@ dd {
   border-radius: 6px;
   transition: background-color 150ms var(--ease);
 }
-.terminal button:hover {
+.terminal button:disabled {
+  background: transparent;
+  color: #b9b4a8;
+}
+.terminal button:enabled:hover {
   background: #36342d;
 }
 .terminal textarea {
