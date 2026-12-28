@@ -1,2 +1,1 @@
-site/wasm.generated.js linguist-generated -diff
-web/assets/editor.generated.js linguist-generated -diff
+*.generated.js linguist-generated -diff

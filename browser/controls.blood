@@ -1,0 +1,50 @@
+namespace browser
+
+@derive(Copy, Eq)
+enum Msg { Toggle { index: u64, checked: bool }, Select { index: u64 } }
+
+struct State { group: finder.ControlGroup, items: Vec<finder.Control> }
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    v.col("controls", ui.Box {}) { v =>
+        for i in 0..s.items.len() {
+            let item = s.items[i]
+            if s.group is .Switches {
+                v.toggle_on("$i", item.label, item.active, |checked| { Msg.Toggle { index: i, checked } })
+            } else {
+                v.button("$i", item.label, Msg.Select { index: i })
+                v.describe(if item.active { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+            }
+        }
+    }
+}
+
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .Toggle { index, checked } => s.items[index].active = checked,
+        .Select { index } => for i in 0..s.items.len() { s.items[i].active = i == index },
+    }
+    cmds
+}
+
+layer Web: finder.MeetingControls {
+    fn project(group: finder.ControlGroup, items: Vec<finder.Control>, press: Option<u64>) -> Vec<finder.Control> {
+        if items.is_empty() { return [] }
+        let state = State { group, items: items.clone() }
+        let surface = ui.web.Surface.open<Msg>(640.0, 64.0 * items.len().to_f32(), true)
+        let _ = surface.step_with(mut state, 0, 0, 0, 0, 0, draw, on)
+        if press is .Some(i) && i < surface.controls.len() {
+            let id = surface.controls[i].id
+            let _ = surface.step_with(mut state, 1, ui.engine.EV_A11Y_ACTION, ui.engine.A11Y_ACT_PRESS,
+                id.to_u32().to_i32(), (id >> 32).to_u32().to_i32(), draw, on)
+        }
+        let names = surface.win.a11y.curr.name_bytes()
+        let result: Vec<finder.Control> = []
+        for node in surface.controls {
+            let at = node.label_at.to_u64()
+            let label = std.bytes.to_str(names[at..at + node.label_len.to_u64()]) ?? ""
+            result.push(finder.Control { label, active: (node.flags & (ui.CHECKED | ui.SELECTED)) != 0 })
+        }
+        result
+    }
+}

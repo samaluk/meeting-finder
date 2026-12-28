@@ -1,30 +1,5 @@
 namespace finder
 
-@derive(std.Json)
-struct Page {
-    model: Model,
-    result: Option<SearchResult> = .None,
-    rows: str = "",
-    summary: str = "",
-    candidates: str = "",
-    copy: str = "",
-    feedback: Option<CopyFeedback> = .None,
-}
-
-fn rule_options(rule: meetings.Rule) -> str {
-    let selected: u64 = match rule {
-        .Full => 0, .Start { .. } => 1, .End { .. } => 2, .Percentage { .. } => 3,
-    }
-    let values = ["full", "start", "end", "percentage"]
-    let labels = ["Whole meeting", "First 15 min", "Last 15 min", "50% continuous"]
-    let html = ""
-    for i in 0..4 {
-        let attr = if selected == i { " selected" } else { "" }
-        html.push("<option value='${values[i]}'$attr>${labels[i]}</option>")
-    }
-    html
-}
-
 fn hhmm(seconds: i64) -> str {
     "${digits(seconds / 3600 % 24)}:${digits(seconds / 60 % 60)}"
 }
@@ -58,9 +33,7 @@ fn biography(person: Example) -> str {
     "Calendar 13:00–16:00 UTC. Busy ${std.text.join(times, ", ")}. Free otherwise."
 }
 
-fn row(person: Example, i: u64, setting: Setting, day: i64, selected: Option<Candidate>) -> str {
-    let checked = if setting.required { " checked" } else { "" }
-    let name = person.name
+fn evidence(person: Example, i: u64, day: i64, selected: Option<Candidate>) -> str {
     let met = false
     let explanation = "No interval satisfies a participant rule."
     if selected is .Some(c) {
@@ -71,15 +44,19 @@ fn row(person: Example, i: u64, setting: Setting, day: i64, selected: Option<Can
         explanation = "$status · longest free block ${o.longest_available_minutes.to_i64()} min$conflict"
     }
     if person.unknown { explanation = "Calendar unknown, never counted" }
-    let html = "<article class='person-row' data-person='$i'><div class='person-policy'><div class='person-name'>"
-    html.push("<label><input type='checkbox' data-required='$i' aria-label='$name is required'$checked><strong>$name</strong></label>")
-    html.push("<label class='weight'><span aria-hidden='true'>Weight</span><span class='sr-only'>$name’s weight</span>")
-    html.push("<input type='number' min='1' max='10' step='1' data-weight='$i' value='${setting.weight}'></label></div>")
-    html.push("<label class='rule-select'><span class='sr-only'>$name’s attendance rule</span>")
-    html.push("<select data-rule='$i'>${rule_options(setting.rule)}</select></label></div>")
-    html.push("<div class='person-evidence'><p class='sr-only calendar-description'>${biography(person)}</p>")
+    let html = "<div id='evidence-$i' class='person-evidence'><p class='sr-only calendar-description'>${biography(person)}</p>"
     html.push("<div class='slots' aria-hidden='true'>${slots(person, day, selected)}</div>")
-    html.push("<p class='observation' data-satisfied='$met' data-unknown='${person.unknown}'>$explanation</p></div></article>")
+    html.push("<p class='observation' data-satisfied='$met' data-unknown='${person.unknown}'>$explanation</p></div>")
+    html
+}
+
+fn row(person: Example, i: u64, p: Person, control: Control, details: str) -> str {
+    let name = escaped(control.label)
+    let html = "<article id='row-$i' class='person-row' data-person='$i'><div class='person-policy'><div class='person-name'>"
+    html.push("<label>${required_input(control, i)}<strong>$name</strong></label>")
+    html.push("<label class='weight'><span aria-hidden='true'>Weight</span>${weight_input(p, i, control.label, 10)}</label></div>")
+    html.push("<label class='rule-select'>${rule_select(p, i, control.label, true)}</label></div>")
+    html.push("$details</article>")
     html
 }
 
@@ -95,7 +72,9 @@ fn verdict(c: Candidate, valid: bool, errors: u64) -> str {
     html
 }
 
-fn page(model: Model, people: Vec<Example>, day: i64, result: Option<SearchResult>) -> Page {
+fn demo_view(mut m: Editor, presets: Vec<Control>, people: Vec<Example>, day: i64,
+    result: Option<SearchResult>, action: Action) -> str needs { MeetingControls }
+{
     let summary = "<p class='decision' data-valid='false'>Choose at least one required person</p>"
     let candidates = ""
     let selected: Option<Candidate> = .None
@@ -105,13 +84,19 @@ fn page(model: Model, people: Vec<Example>, day: i64, result: Option<SearchResul
         let heading = if valid { "Ranked options" } else { "Blocked, review only" }
         candidates.push("<p class='eyebrow'>$heading</p>")
         summary = "<p class='decision' data-valid='false'>No matching intervals</p><p>Change who is required or an attendance rule</p>"
-        for i in 0..options.len() {
+        let press: Option<u64> = if action.kind == "candidate" { .Some(action.index) } else { .None }
+        let choices = MeetingControls.project(.Options, [Control {
+            label: "${options[i].interval.start[11..16]}–${options[i].interval.end[11..16]}",
+            active: i == m.selected,
+        } for i in 0..options.len()], press)
+        for i in 0..choices.len() {
             let c = options[i]
-            let pressed = i == model.selected
-            let label = "${c.interval.start[11..16]}–${c.interval.end[11..16]}"
+            let pressed = choices[i].active
+            let label = escaped(choices[i].label)
             let score = (c.score + 0.5).to_i64()
-            candidates.push("<button data-candidate='$i' aria-pressed='$pressed'><span>$label</span><span>$score%</span></button>")
+            candidates.push("<button data-action='candidate' data-index='$i' aria-pressed='$pressed'><span>$label</span><span>$score%</span></button>")
             if pressed {
+                m.selected = i
                 selected = .Some(c.clone())
                 summary = verdict(c, valid, r.calendars_with_errors.len())
             }
@@ -123,7 +108,17 @@ fn page(model: Model, people: Vec<Example>, day: i64, result: Option<SearchResul
             candidates.push("<p class='blocked-note'>Required conflicts: <span id='conflicts'>$names</span>. This is not a valid proposal.</p>")
         }
     }
+    let controls = required_controls(m.people, .None, true)
     let rows = ""
-    for i in 0..people.len() { rows.push(row(people[i], i, model.settings[i], day, selected)) }
-    Page { model: model.clone(), result: result.clone(), rows, summary, candidates }
+    for i in 0..people.len() {
+        let details = evidence(people[i], i, day, selected)
+        if action.kind == "weight" && i == action.index { rows.push(details) }
+        else { rows.push(row(people[i], i, m.people[i].person, controls[i], details)) }
+    }
+    if action.kind != "weight" { rows = "<div id='people'>$rows</div>" }
+    let buttons = ""
+    for i in 0..presets.len() {
+        buttons.push("<button data-action='preset' data-index='$i' value='${PRESETS[i]}' aria-pressed='${presets[i].active}'>${escaped(presets[i].label)}</button>")
+    }
+    "<div id='presets'>$buttons</div>$rows<div id='summary'>$summary</div><div id='candidates'>$candidates</div>"
 }

@@ -1129,3 +1129,7 @@ footer nav a {
     color: CanvasText;
   }
 }
+
+.terminal:has(textarea:not([hidden])) pre {
+  display: none;
+}

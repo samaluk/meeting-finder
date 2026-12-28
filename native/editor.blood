@@ -10,6 +10,8 @@ struct EditorPerson {
 
 @derive(std.Json)
 struct Editor {
+    preset: str = "",
+    selected: u64 = 0,
     mode: str = "live",
     rules: Request = Request {},
     people: Vec<EditorPerson> = [],
@@ -29,6 +31,9 @@ struct Editor {
 }
 
 @derive(std.Json)
+struct Action { kind: str, index: u64 = 0, value: str = "" }
+
+@derive(std.Json)
 struct BrowserEvent {
     model: Editor,
     action: Action,
@@ -46,6 +51,7 @@ struct Effect {
 
 @derive(std.Json)
 struct Screen {
+    @std.Json(omit_empty: true) result: Option<SearchResult> = .None,
     model: Editor,
     effect: Effect,
     html: str = "",
@@ -164,7 +170,6 @@ fn edit_person(mut p: Person, a: Action, duration: i64) fails { FinderError } {
     let n = v.parse_i64() ?? 0
     let amount = std.num.min<i64>(15, duration)
     match a.kind {
-        "required" => p.required = v == "true",
         "zone" => p.time_zone = v.clone(),
         "weight" => p.weight = n,
         "rule" => p.attendance_rule = match v {
@@ -186,7 +191,7 @@ fn edit_person(mut p: Person, a: Action, duration: i64) fails { FinderError } {
     }
 }
 
-fn edit(mut m: Editor, a: Action) fails { FinderError } {
+fn edit(mut m: Editor, a: Action) needs { MeetingControls } fails { FinderError } {
     invalidate(mut m)
     let i = a.index
     let v = a.value
@@ -229,6 +234,12 @@ fn edit(mut m: Editor, a: Action) fails { FinderError } {
         _ => {
             if i >= m.people.len() { fail invalid_request() }
             match a.kind {
+                "required" => {
+                    if m.people[i].person.required != (v == "true") {
+                        let controls = required_controls(m.people, .Some(i))
+                        m.people[i].person.required = controls[i].active
+                    }
+                },
                 "id" => rename_person(mut m.people[i], v),
                 "calendars" => edit_calendars(mut m.people[i], v),
                 "days" => m.people[i].days = .Some(v.clone()),
@@ -238,7 +249,7 @@ fn edit(mut m: Editor, a: Action) fails { FinderError } {
     }
 }
 
-fn transition(mut m: Editor, a: Action) -> Effect fails { FinderError } {
+fn transition(mut m: Editor, a: Action) -> Effect needs { MeetingControls } fails { FinderError } {
     let v = a.value
     match a.kind {
         "init" => {
@@ -288,14 +299,14 @@ fn transition(mut m: Editor, a: Action) -> Effect fails { FinderError } {
     Effect {}
 }
 
-fn screen(event: BrowserEvent) -> Screen {
+fn screen(event: BrowserEvent, landing: bool) -> Screen needs { MeetingControls } {
     let model = event.model.clone()
     let a = event.action
     if a.kind == "copy" {
-        if event.revision != model.revision || a.index >= model.proposal_count {
+        if !landing && (event.revision != model.revision || a.index >= model.proposal_count) {
             return Screen { model, effect: Effect {} }
         }
-        let copy = start_copy(mut model.clipboard, "proposal-${a.index}")
+        let copy = start_copy(mut model.clipboard, if landing { INSTALL_COMMANDS } else { "proposal-${a.index}" })
         return Screen { model, effect: Effect { copy } }
     }
     if a.kind == "copySucceeded" || a.kind == "copyFailed" {
@@ -306,6 +317,14 @@ fn screen(event: BrowserEvent) -> Screen {
         return Screen { model, effect: Effect {} }
     }
     model.clipboard.pending = ""
+    if landing {
+        return try { simulate(mut model, a)? } catch {
+            err => Screen {
+                model, effect: Effect {},
+                html: "<div id='summary'>${escaped(error_message(err))}</div><div id='candidates'></div>",
+            },
+        }
+    }
     let effect = try { transition(mut model, a)? } catch {
         err => {
             model.pending = ""
@@ -313,14 +332,14 @@ fn screen(event: BrowserEvent) -> Screen {
             Effect {}
         },
     }
-    let html = editor_view(model)
+    let html = editor_view(model, a.kind)
     Screen { model, effect, html }
 }
 
-pub fn render_editor(request: [u8], mut response: [u8]) -> u64 {
+pub fn render(request: [u8], mut response: [u8], landing: bool) -> u64 needs { MeetingControls } {
     let text = try {
         let event = std.json.decode_bytes<BrowserEvent>(request)?
-        std.json.encode<Screen>(screen(event))
+        std.json.encode<Screen>(screen(event, landing))
     } catch { std.json.Bad { .. } => return 0 }
     let bytes: [u8] = text
     if bytes.len() <= response.len() { let _ = std.slice.copy_bytes(mut response, bytes) }

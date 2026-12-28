@@ -65,11 +65,7 @@
             Change who’s required, their weight, or how long they need to join. The real search
             engine does the rest, right here in your browser.
           </p>
-          <div class="presets" role="group" aria-label="Demo scenarios">
-            <button data-preset="required" aria-pressed="false">Everyone required</button
-            ><button data-preset="optional" aria-pressed="false">Make room for optional</button
-            ><button data-preset="partial" aria-pressed="true">Allow partial attendance</button>
-          </div>
+          <div id="presets" class="presets" role="group" aria-label="Demo scenarios"></div>
           <div class="demo-ledger">
             <div class="schedule">
               <div class="schedule-heading">
@@ -225,7 +221,12 @@
           <div class="terminal">
             <div>
               <span>Blood · native CLI</span
-              ><button id="copy-install" aria-label="Copy installation commands" disabled>
+              ><button
+                id="copy-install"
+                data-action="copy"
+                aria-label="Copy installation commands"
+                disabled
+              >
                 Copy
               </button>
             </div>

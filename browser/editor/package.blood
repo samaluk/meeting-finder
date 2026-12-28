@@ -1,6 +1,0 @@
-Package {
-    name: "editor"
-    entry: "editor.root"
-    ffi: Ffi { symbols: ["finder_editor"] }
-    deps: [Dep { name: "finder", source: .Path { path: "../../native" }, caps: [.Env, .Stdio, .Fs, .Clock, .Process, .Net, .Random, .Scheduler] }]
-}

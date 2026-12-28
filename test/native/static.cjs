@@ -70,23 +70,28 @@ async function checkManualInstall(page, commands, blocked) {
       await checkClipboard(page, commands, commands, status, "Commands copied");
       await commands.button.evaluate(async (button) => {
         button.click();
-        document.querySelector('[data-preset="required"]').click();
+        document.querySelector('[data-action="preset"][value="required"]').click();
         await navigator.clipboard.readText();
       });
       assert.equal(await status.textContent(), "");
       assert.match(await page.locator("#summary").textContent(), /Blocked/);
-      await page.locator('[data-candidate="1"]').click();
-      assert.equal(await page.locator('[data-candidate="1"]').getAttribute("aria-pressed"), "true");
-      await page.locator('[data-preset="optional"]').click();
+      await page.locator('[data-action="candidate"][data-index="1"]').click();
+      assert.equal(
+        await page
+          .locator('[data-action="candidate"][data-index="1"]')
+          .getAttribute("aria-pressed"),
+        "true",
+      );
+      await page.locator('[data-action="preset"][value="optional"]').click();
       assert.match(await page.locator("#summary").textContent(), /42.9%/);
-      await page.locator('[data-weight="0"]').fill("7");
-      await page.locator('[data-weight="0"]').press("Tab");
-      await page.locator('[data-rule="2"]').selectOption("start");
-      assert.equal(await page.locator('[data-weight="0"]').inputValue(), "7");
-      await page.locator('[data-required="0"]').uncheck();
-      await page.locator('[data-required="1"]').uncheck();
+      await page.locator('[data-action="weight"][data-index="0"]').fill("7");
+      await page.locator('[data-action="weight"][data-index="0"]').press("Tab");
+      await page.locator('[data-action="rule"][data-index="2"]').selectOption("start");
+      assert.equal(await page.locator('[data-action="weight"][data-index="0"]').inputValue(), "7");
+      await page.locator('[data-action="required"][data-index="0"]').uncheck();
+      await page.locator('[data-action="required"][data-index="1"]').uncheck();
       assert.match(await page.locator("#summary").textContent(), /at least one required/);
-      await page.locator('[data-required="0"]').check();
+      await page.locator('[data-action="required"][data-index="0"]').check();
       assert.match(await page.locator("#summary").textContent(), /coverage/);
       assert.deepEqual(failures, []);
       await checkManualInstall(page, commands, /\/wasm\.generated-.*\.js$/);

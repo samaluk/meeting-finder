@@ -1,0 +1,41 @@
+namespace finder
+
+pub struct Control { label: str, active: bool }
+
+@derive(Copy)
+pub enum ControlGroup { Switches, Options }
+
+pub service MeetingControls {
+    fn project(group: ControlGroup, items: Vec<Control>, press: Option<u64>) -> Vec<Control>;
+}
+
+fn required_controls(people: Vec<EditorPerson>, press: Option<u64>, use_names: bool = false) -> Vec<Control> needs { MeetingControls } {
+    let items: Vec<Control> = []
+    for row in people {
+        let p = row.person
+        let label = if use_names { p.name.clone().unwrap_or(p.id.clone()) } else { p.id.clone() }
+        items.push(Control { label, active: p.required })
+    }
+    MeetingControls.project(.Switches, items, press)
+}
+
+fn required_input(control: Control, i: u64) -> str {
+    "<input type='checkbox' data-action='required' data-index='$i' aria-label='Required ${escaped(control.label)}'${checked(control.active)}>"
+}
+
+fn rule_select(p: Person, i: u64, label: str, fixed: bool) -> str {
+    let rule = match p.attendance_rule {
+        .Full => "full", .Start { .. } => "start", .End { .. } => "end", .Percentage { .. } => "percentage",
+    }
+    let html = "<select data-action='rule' data-index='$i' aria-label='Attendance rule for ${escaped(label)}'>"
+    html.push(choice("full", "Whole meeting", rule))
+    html.push(choice("start", if fixed { "First 15 min" } else { "First minutes" }, rule))
+    html.push(choice("end", if fixed { "Last 15 min" } else { "Last minutes" }, rule))
+    html.push(choice("percentage", if fixed { "50% continuous" } else { "Continuous %" }, rule))
+    html.push("</select>")
+    html
+}
+
+fn weight_input(p: Person, i: u64, label: str, maximum: i64) -> str {
+    "<input class='weight' data-action='weight' data-index='$i' type='number' min='1' max='$maximum' value='${p.weight}' aria-label='Weight for ${escaped(label)}'>"
+}

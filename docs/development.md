@@ -25,7 +25,7 @@ pnpm install --frozen-lockfile
 hk check --all
 ```
 
-The full gate checks formatting, types, browser imports, workflow syntax, secrets, native contracts, engine properties, both WebAssembly rebuilds and the static Vercel build. Install local hooks with `mise run setup-hooks`. Node and pnpm are developer and static-site tools. The standalone application does not run them.
+The full gate checks formatting, types, browser imports, workflow syntax, secrets, native contracts, engine properties, a byte-for-byte WebAssembly rebuild and the static Vercel build. Install local hooks with `mise run setup-hooks`. Node and pnpm are developer and static-site tools. The standalone application does not run them.
 
 | Change                             | Focused command                                          |
 | ---------------------------------- | -------------------------------------------------------- |

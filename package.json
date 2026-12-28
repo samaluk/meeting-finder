@@ -22,7 +22,7 @@
     "build": "scripts/engine.sh native",
     "build:site": "vp build --config vite.site.config.ts",
     "test:all": "scripts/engine.sh check && vp run build:site",
-    "lint:boundaries": "FALLOW_UPDATE_CHECK=off fallow architecture --fail-on-issues && FALLOW_UPDATE_CHECK=off fallow dead-code --unresolved-imports --fail-on-issues"
+    "lint:boundaries": "FALLOW_UPDATE_CHECK=off fallow architecture --max-file-size 0 --fail-on-issues && FALLOW_UPDATE_CHECK=off fallow dead-code --max-file-size 0 --unresolved-imports --fail-on-issues"
   },
   "devDependencies": {
     "@interfere/landmines": "0.1.0",

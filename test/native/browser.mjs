@@ -3,47 +3,46 @@ import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SITE_WASM_BASE64 } from "../../site/wasm.generated.js";
-
-import { EDITOR_WASM_BASE64 } from "../../web/assets/editor.generated.js";
+import { render } from "../../web/assets/host.js";
+import { WASM_BASE64 } from "../../web/assets/wasm.generated.js";
 
 const binary = resolve(process.argv[2] || "dist/meeting-finder");
-const modules = {
-  finder_site: new WebAssembly.Module(Buffer.from(SITE_WASM_BASE64, "base64")),
-  finder_editor: new WebAssembly.Module(Buffer.from(EDITOR_WASM_BASE64, "base64")),
-};
-for (const [name, wasm] of Object.entries(modules)) {
-  assert.deepEqual(WebAssembly.Module.imports(wasm), []);
-  assert.deepEqual(
-    WebAssembly.Module.exports(wasm)
-      .filter((e) => e.name.startsWith("finder_"))
-      .map((e) => e.name),
-    [name],
-  );
-}
+const wasm = new WebAssembly.Module(Buffer.from(WASM_BASE64, "base64"));
+assert.deepEqual(WebAssembly.Module.imports(wasm), []);
+assert.deepEqual(
+  WebAssembly.Module.exports(wasm)
+    .filter((e) => e.name.startsWith("finder_"))
+    .map((e) => e.name)
+    .sort(),
+  ["finder_editor", "finder_site"],
+);
 const fixture = (name) => JSON.parse(readFileSync(fileURLToPath(new URL(name, import.meta.url))));
-function run(name, event) {
-  const api = new WebAssembly.Instance(modules[name]).exports;
-  api.__wasm_call_ctors();
-  const input = Buffer.from(JSON.stringify(event));
-  const i = api.blood_alloc(input.length, 16),
-    capacity = 8 * 1024 * 1024,
-    o = api.blood_alloc(capacity, 16);
-  new Uint8Array(api.memory.buffer).set(input, i);
-  const length = Number(api[name](i, input.length, o, capacity));
-  assert(length && length <= capacity);
-  return JSON.parse(Buffer.from(api.memory.buffer, o, length));
-}
+const run = (name, event) => render(wasm, name, event);
 
 for (const value of ["required", "optional", "partial"]) {
   const { result } = run("finder_site", { model: {}, action: { kind: "preset", value } });
   assert.deepEqual(result, fixture("site/" + value + ".json"));
 }
-let site = run("finder_site", { model: {}, action: { kind: "preset", value: "partial" } });
+let site = run("finder_site", { model: {}, action: { kind: "init" } });
+assert.deepEqual(site.result, fixture("site/partial.json"));
+assert.equal(site.effect.path, "");
+const withoutAlex = run("finder_site", {
+  model: site.model,
+  action: { kind: "required", value: "false", index: 0 },
+});
+assert.equal(withoutAlex.result.audience.requiredCount, 1);
+assert.equal(withoutAlex.result.audience.participants[0].required, false);
+assert.equal(withoutAlex.effect.path, "");
+const noRequired = run("finder_site", {
+  model: withoutAlex.model,
+  action: { kind: "required", value: "false", index: 1 },
+});
+assert.match(noRequired.html, /Choose at least one required person/);
+assert.doesNotMatch(noRequired.html, /data-action='candidate'/);
 function installCopy(kind, index = 0) {
   site = run("finder_site", { model: site.model, action: { kind, index } });
-  assert.equal(site.rows, "");
-  return site;
+  assert.equal(site.html, "");
+  return { model: site.model, ...site.effect };
 }
 const firstInstall = installCopy("copy");
 assert.equal(firstInstall.copy, "install-commands");
