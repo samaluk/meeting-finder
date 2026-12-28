@@ -752,7 +752,16 @@ dd {
 .terminal button:hover {
   background: #36342d;
 }
-.terminal pre {
+.terminal textarea {
+  background: transparent;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 8px;
+}
+.terminal pre,
+.terminal textarea {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: var(--mono);
@@ -1075,7 +1084,8 @@ footer nav a {
   .terminal {
     padding: 20px 16px;
   }
-  .terminal pre {
+  .terminal pre,
+  .terminal textarea {
     font-size: 12px;
   }
   footer nav {

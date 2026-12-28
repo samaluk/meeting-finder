@@ -1,6 +1,8 @@
 type Action = { kind: string; index?: number; value?: string };
 interface Page {
-  readonly model: { readonly preset: string };
+  readonly model: { readonly preset: string; readonly clipboard: { readonly attempt: number } };
+  readonly copy: string;
+  readonly feedback: { readonly message: string; readonly fallback: string } | null;
   readonly rows: string;
   readonly summary: string;
   readonly candidates: string;
@@ -15,6 +17,20 @@ const isPage = (value: unknown): value is Page =>
   value.model !== null &&
   "preset" in value.model &&
   typeof value.model.preset === "string" &&
+  "clipboard" in value.model &&
+  typeof value.model.clipboard === "object" &&
+  value.model.clipboard !== null &&
+  "attempt" in value.model.clipboard &&
+  typeof value.model.clipboard.attempt === "number" &&
+  "copy" in value &&
+  typeof value.copy === "string" &&
+  "feedback" in value &&
+  (value.feedback === null ||
+    (typeof value.feedback === "object" &&
+      "message" in value.feedback &&
+      typeof value.feedback.message === "string" &&
+      "fallback" in value.feedback &&
+      typeof value.feedback.fallback === "string")) &&
   "rows" in value &&
   typeof value.rows === "string" &&
   "summary" in value &&
@@ -25,14 +41,17 @@ const isPage = (value: unknown): value is Page =>
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const module = import("./wasm.generated.js").then(({ SITE_WASM_BASE64 }) =>
-  WebAssembly.compile(
-    Uint8Array.from(atob(SITE_WASM_BASE64), (character) => character.charCodeAt(0)),
-  ),
-);
+const module = await import("./wasm.generated.js")
+  .then(({ SITE_WASM_BASE64 }) =>
+    WebAssembly.compile(
+      Uint8Array.from(atob(SITE_WASM_BASE64), (character) => character.charCodeAt(0)),
+    ),
+  )
+  .catch(() => null);
 
-export const render = async (action: Action, model: unknown = {}): Promise<Page> => {
-  const { exports } = new WebAssembly.Instance(await module);
+export const render = (action: Action, model: unknown = {}): Page => {
+  if (!module) throw new Error("Could not load the demo module");
+  const { exports } = new WebAssembly.Instance(module);
   const { memory } = exports;
   if (!(memory instanceof WebAssembly.Memory)) throw new Error("Missing demo memory");
   const call = (name: string, ...args: number[]) => {

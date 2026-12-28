@@ -39,6 +39,35 @@ for (const value of ["required", "optional", "partial"]) {
   const { result } = run("finder_site", { model: {}, action: { kind: "preset", value } });
   assert.deepEqual(result, fixture("site/" + value + ".json"));
 }
+let site = run("finder_site", { model: {}, action: { kind: "preset", value: "partial" } });
+function installCopy(kind, index = 0) {
+  site = run("finder_site", { model: site.model, action: { kind, index } });
+  assert.equal(site.rows, "");
+  return site;
+}
+const firstInstall = installCopy("copy");
+assert.equal(firstInstall.copy, "install-commands");
+const secondInstall = installCopy("copy");
+assert.deepEqual(installCopy("copyFailed", secondInstall.model.clipboard.attempt).feedback, {
+  message: "Clipboard unavailable. Select and copy the commands manually.",
+  fallback: "install-commands",
+});
+assert.equal(installCopy("copySucceeded", firstInstall.model.clipboard.attempt).feedback, null);
+const thirdInstall = installCopy("copy");
+const fourthInstall = installCopy("copy");
+assert.equal(
+  installCopy("copySucceeded", fourthInstall.model.clipboard.attempt).feedback.message,
+  "Commands copied",
+);
+assert.equal(installCopy("copyFailed", thirdInstall.model.clipboard.attempt).feedback, null);
+const superseded = installCopy("copy");
+const latest = installCopy("copy");
+assert.equal(installCopy("copySucceeded", superseded.model.clipboard.attempt).feedback, null);
+assert.equal(
+  installCopy("copyFailed", latest.model.clipboard.attempt).feedback.fallback,
+  "install-commands",
+);
+
 let model = {};
 function dispatch(kind, value = "", index = 0, revision = model.revision ?? 0) {
   const page = run("finder_editor", { model, action: { kind, value, index }, revision });
@@ -61,6 +90,7 @@ const config = dispatch("response", JSON.stringify({ mode: "demo", request: team
 assert.equal(config.effect.path, "/api/v1/resolve");
 assert.equal(respond(config).effect.path, "");
 assert.equal(model.people.length, 21);
+assert.equal(dispatch("copy").effect.copy, "");
 const pending = dispatch("search");
 assert(!JSON.parse(pending.effect.body).request.sources);
 dispatch("duration", "45");
@@ -81,11 +111,36 @@ assert.equal(download.participants[1].weight, 8);
 dispatch("snapshot", JSON.stringify(download));
 respond(dispatch("import"));
 assert.deepEqual(JSON.parse(dispatch("download").effect.download), download);
+dispatch("maxResults", "3");
 const found = respond(dispatch("search"));
 assert.match(found.html, /Simulated proposal/);
 assert.match(found.html, /First 10 minutes/);
-assert.equal(dispatch("copy").effect.copy, "proposal-0");
+assert.equal(dispatch("copy", "", 999).effect.copy, "");
+assert.equal(dispatch("copy", "", 0, pending.model.revision).effect.copy, "");
+const initial = dispatch("copy");
+assert.equal(initial.effect.copy, "proposal-0");
+assert.equal(initial.html, "");
+const retry = dispatch("copy", "", 1);
+assert.equal(retry.effect.copy, "proposal-1");
+assert.equal(dispatch("error", "", 0, pending.model.revision).html, "");
+assert.equal(dispatch("copySucceeded", "", initial.model.clipboard.attempt).effect.feedback, null);
+const refused = dispatch("copyFailed", "", retry.model.clipboard.attempt);
+assert.equal(refused.html, "");
+assert.deepEqual(refused.effect.feedback, {
+  message: "Clipboard unavailable. Select and copy the proposal manually.",
+  fallback: "proposal-1",
+});
+assert.equal(dispatch("copySucceeded", "", initial.model.clipboard.attempt).effect.feedback, null);
+assert.equal(dispatch("copySucceeded", "", retry.model.clipboard.attempt).effect.feedback, null);
+const accepted = dispatch("copy");
+assert.equal(
+  dispatch("copySucceeded", "", accepted.model.clipboard.attempt).effect.feedback.message,
+  "Proposal copied",
+);
+const replaced = dispatch("copy");
 const searching = dispatch("search");
+assert.equal(dispatch("copy").effect.copy, "");
+assert.equal(dispatch("copyFailed", "", replaced.model.clipboard.attempt).effect.feedback, null);
 assert.match(dispatch("calendars", "p2@example.test,", 1).html, /value='p2@example.test,'/);
 dispatch("response", JSON.stringify(fixture("expected/team.json")), 0, searching.model.revision);
 assert.equal(model.results, "");
@@ -115,6 +170,8 @@ respond(dispatch("import"));
 const blocked = respond(dispatch("search"));
 assert.match(blocked.html, /Blocked alternatives/);
 assert.doesNotMatch(blocked.html, /Copy proposal/);
+assert.doesNotMatch(blocked.html, /id='proposal-/);
+assert.equal(dispatch("copy").effect.copy, "");
 dispatch("calendars", "early@example.testx");
 dispatch("calendars", "early@example.test");
 dispatch("id", "");
