@@ -13,8 +13,9 @@ assets = {
     "AGENT_SKILL": contracts / "SKILL.md",
     "EDITOR_HTML": web / "editor.html",
     "EDITOR_JS": web / "assets/host.js",
+    "EDITOR_ENTRY": web / "assets/editor.js",
     "EDITOR_CSS": web / "assets/style.css",
-    "BROWSER_MODULE": web / "assets/editor.generated.js",
+    "BROWSER_MODULE": web / "assets/wasm.generated.js",
 }
 source = ["namespace finder"]
 for key, path in assets.items():

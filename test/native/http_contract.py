@@ -106,8 +106,8 @@ class LocalAPI(unittest.TestCase):
         self.request("GET", "/assets/../schema.json", 404)
 
     def test_embedded_editor(self):
-        module = self.request("GET", "/assets/editor.generated.js", mime="text/javascript")
-        expected = ROOT.parents[1] / "web/assets/editor.generated.js"
+        module = self.request("GET", "/assets/wasm.generated.js", mime="text/javascript")
+        expected = ROOT.parents[1] / "web/assets/wasm.generated.js"
         self.assertTrue(module.encode() == expected.read_bytes(), "Embedded editor differs from the web build")
 
     def test_private_proxy(self):

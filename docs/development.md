@@ -15,7 +15,7 @@ dist/meeting-finder serve --demo --config test/native/requests/team.json --port 
 
 Open [the editor](http://127.0.0.1:4310) on the same machine. Stop it with Ctrl-C. For a remote development host, use a private port forward to the same local port. To test installation without replacing an existing binary, set `PREFIX="$PWD/.blood/trial"` when running `scripts/engine.sh install`.
 
-The first build uses the isolated [toolchain lock](../src/search/engine/toolchain/mise.lock) under `~/.cache/meeting-finder/engine-toolchain`. The compiler, time and HTTP packages use the Blood 0.0.22 revision. The [workspace lock](../package.lock) pins source packages. The compiler and WASI SDK are large downloads. Native installation bundles the committed editor and contracts. It needs no JavaScript runtime or package install.
+The first build uses the isolated [toolchain lock](../src/search/engine/toolchain/mise.lock) under `~/.cache/meeting-finder/engine-toolchain`. The compiler, time and HTTP packages use the Blood 0.0.25 revision. The [workspace lock](../package.lock) pins source packages. The compiler and WASI SDK are large downloads. Native installation bundles the committed editor and contracts. It needs no JavaScript runtime or package install.
 
 ## Verification
 
@@ -25,7 +25,7 @@ pnpm install --frozen-lockfile
 hk check --all
 ```
 
-The full gate checks formatting, types, browser imports, workflow syntax, secrets, native contracts, engine properties, both WebAssembly rebuilds and the static Vercel build. Install local hooks with `mise run setup-hooks`. Node and pnpm are developer and static-site tools. The standalone application does not run them.
+The full gate checks formatting, types, browser imports, workflow syntax, secrets, native contracts, engine properties, a byte-for-byte WebAssembly rebuild and the static Vercel build. Install local hooks with `mise run setup-hooks`. Node and pnpm are developer and static-site tools. The standalone application does not run them.
 
 | Change                             | Focused command                                          |
 | ---------------------------------- | -------------------------------------------------------- |
@@ -38,7 +38,20 @@ The full gate checks formatting, types, browser imports, workflow syntax, secret
 | Static output                      | `pnpm exec vp run build:site`                            |
 | All Blood and contract checks      | `scripts/engine.sh check`                                |
 
-The process tests use an isolated PATH containing only a synthetic `gws`. Browser integration can also be exercised with Playwright Core and Chromium. Make `playwright-core` available to Node, set `CHROMIUM` to its browser executable, build both targets, then run `node test/native/journey.cjs` and `node test/native/static.cjs`. These check desktop and phone widths. The editor runs on an ephemeral loopback port with an empty provider path. Static requests are intercepted from `dist/site` under the production content policy.
+The process tests use an isolated PATH containing only a synthetic `gws`.
+
+## Browser journeys
+
+Use [Bloodwright 0.1.3](https://github.com/Thimorrow/bloodwright) on the developer PATH with the repository's Node 24.22.1. The runner supplies the `@playwright/test` import. It runs each [case](../test/native/meeting.test.mjs) in a new process with fresh Chromium state. The editor uses the real loopback executable with no provider on PATH. The demo uses the built files under the Vercel content policy.
+
+```sh
+scripts/engine.sh native
+vp run build:site
+bloodwright install chromium
+bloodwright test --browser chromium --isolate-tests --workers 1 --last-failed-file dist/bloodwright.json test/native/meeting.test.mjs
+```
+
+The extended Playwright Core journeys cover IME, downloads, large audiences and failed script loading. Make `playwright-core` available to Node, set `CHROMIUM` to its browser executable, build both targets, then run `node test/native/journey.cjs` and `node test/native/static.cjs`.
 
 ## Migration evidence
 

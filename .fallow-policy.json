@@ -7,7 +7,7 @@
     {
       "id": "core-has-no-runtime-adapters",
       "kind": "banned-import",
-      "zones": ["site", "site-simulation", "editor"],
+      "zones": ["site", "browser", "editor"],
       "specifiers": [
         "@effect/platform-bun",
         "bun",

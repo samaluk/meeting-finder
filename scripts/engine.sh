@@ -19,20 +19,14 @@ engine_mise() {
 }
 
 browser() (
-  cd "$ROOT/browser/$1"
-  # Blood 0.0.22 forces ThinLTO in release mode. Its output varies with object
-  # filenames. Optimize each module for size and strip linker metadata separately.
-  BLOOD_CC="$WASI/bin/clang" BLOOD_WASM_LD="$WASI/bin/wasm-ld" "$BLOOD" build "$1.root" \
-    --dev --opt z --lto off --emit cdylib --target wasm32-unknown-unknown -o "$OUT/$1.raw.wasm" >&2
-  "$WASI/bin/llvm-strip" --strip-all "$OUT/$1.raw.wasm" -o "$OUT/$1.wasm"
-  printf 'export const %s_WASM_BASE64 =\n  "%s";\n' "$2" \
-    "$(base64 <"$OUT/$1.wasm" | tr -d '\n')" >"$OUT/$1.generated.js"
+  cd "$ROOT/browser"
+  # Disable ThinLTO and strip metadata so object filenames cannot change the output.
+  BLOOD_CC="$WASI/bin/clang" BLOOD_WASM_LD="$WASI/bin/wasm-ld" "$BLOOD" build browser.root \
+    --dev --opt z --lto off --emit cdylib --target wasm32-unknown-unknown -o "$OUT/browser.raw.wasm" >&2
+  "$WASI/bin/llvm-strip" --strip-all "$OUT/browser.raw.wasm" -o "$OUT/browser.wasm"
+  printf 'export const WASM_BASE64 =\n  "%s";\n' \
+    "$(base64 <"$OUT/browser.wasm" | tr -d '\n')" >"$OUT/wasm.generated.js"
 )
-
-browsers() {
-  browser landing SITE
-  browser editor EDITOR
-}
 
 native() (
   cd "$ROOT/native"
@@ -70,15 +64,11 @@ trap 'rm -rf "$OUT"' EXIT
 
 python3 "$ROOT/scripts/assets.py"
 cd "$ENGINE/rules"
-if [ ! -d "$ROOT/.blood/pkgs" ] || [ "$ROOT/package.lock" -nt "$ROOT/.blood/pkgs" ]; then
-  "$BLOOD" pkg fetch
-  touch "$ROOT/.blood/pkgs"
-fi
+"$BLOOD" pkg fetch
 case "$1" in
   site)
-    browsers
-    cp "$OUT/landing.generated.js" "$ROOT/site/wasm.generated.js"
-    cp "$OUT/editor.generated.js" "$ROOT/web/assets/editor.generated.js"
+    browser
+    cp "$OUT/wasm.generated.js" "$ROOT/web/assets/wasm.generated.js"
     python3 "$ROOT/scripts/assets.py"
     ;;
   build | native | install)
@@ -101,13 +91,9 @@ case "$1" in
     python3 "$ROOT/test/native/http_contract.py" "$OUT/meeting-finder"
     python3 "$ROOT/test/native/gws_contract.py" "$OUT/meeting-finder"
     node "$ROOT/test/native/browser.mjs" "$OUT/meeting-finder"
-    browsers
-    cmp "$OUT/editor.generated.js" "$ROOT/web/assets/editor.generated.js" || {
-      printf 'The editor is stale. Run %s site.\n' "$0" >&2
-      exit 1
-    }
-    cmp "$OUT/landing.generated.js" "$ROOT/site/wasm.generated.js" || {
-      printf 'The static demo is stale. Run %s site.\n' "$0" >&2
+    browser
+    cmp "$OUT/wasm.generated.js" "$ROOT/web/assets/wasm.generated.js" || {
+      printf 'The browser module is stale. Run %s site.\n' "$0" >&2
       exit 1
     }
     ;;

@@ -5,7 +5,7 @@
   "entry": [
     "site/index.html",
     "web/editor.html",
-    "web/assets/host.js",
+    "web/assets/editor.js",
     "test/native/*.mjs",
     "test/native/*.cjs"
   ],
@@ -24,6 +24,10 @@
     },
     "zones": [
       {
+        "name": "browser",
+        "patterns": ["web/assets/host.js", "web/assets/wasm.generated.js"]
+      },
+      {
         "name": "editor",
         "patterns": ["web/**"]
       },
@@ -36,10 +40,6 @@
         "patterns": ["vite.config.ts", "vite.site.config.ts"]
       },
       {
-        "name": "site-simulation",
-        "patterns": ["site/simulation.ts", "site/wasm.generated.js"]
-      },
-      {
         "name": "site",
         "patterns": ["site/**"]
       }
@@ -47,23 +47,23 @@
     "rules": [
       {
         "from": "editor",
-        "allow": []
+        "allow": ["browser"]
       },
       {
         "from": "tests",
-        "allow": ["site-simulation", "editor"]
+        "allow": ["browser", "editor"]
       },
       {
         "from": "tooling",
         "allow": []
       },
       {
-        "from": "site-simulation",
+        "from": "browser",
         "allow": []
       },
       {
         "from": "site",
-        "allow": ["site-simulation"]
+        "allow": ["browser"]
       }
     ]
   }

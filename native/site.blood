@@ -53,75 +53,20 @@ layer ExampleClock(day: i64): std.sys.Clock {
     fn sleep(_d: std.time.Duration) {}
 }
 
-@derive(std.Json)
-struct Setting { required: bool, weight: i64, rule: meetings.Rule }
+const PRESETS: [str; 3] = ["required", "optional", "partial"]
 
-@derive(std.Json)
-struct Model {
-    preset: str = "partial",
-    settings: Vec<Setting> = [],
-    selected: u64 = 0,
-    clipboard: Clipboard = Clipboard {},
-}
-
-@derive(std.Json)
-struct Action { kind: str, index: u64 = 0, value: str = "" }
-
-@derive(std.Json)
-struct Event { model: Model, action: Action }
-
-fn update(mut model: Model, action: Action, people: Vec<Example>) fails { FinderError } {
-    if action.kind == "preset" {
-        if action.value != "partial" && action.value != "required" && action.value != "optional" { fail invalid_request() }
-        model.preset = action.value.clone()
-        model.selected = 0
-        model.settings.clear()
-        for i in 0..people.len() {
-            model.settings.push(Setting {
-                required: action.value == "required" || i < 2,
-                weight: people[i].weight,
-                rule: if action.value == "partial" { people[i].partial } else { .Full },
-            })
-        }
-        return
-    }
-    if model.settings.len() != people.len() { fail invalid_request() }
-    let i = action.index
-    if action.kind == "candidate" { model.selected = i; return }
-    if i >= people.len() { fail invalid_request() }
-    match action.kind {
-        "required" => model.settings[i].required = action.value == "true",
-        "weight" => {
-            let weight: Option<i64> = try { action.value.parse_i64()? }
-            let .Some(n) = weight else { return }
-            if n < 1 || n > 10 { return }
-            model.settings[i].weight = n
-        },
-        "rule" => model.settings[i].rule = match action.value {
-            "start" => .Start { minutes: 15 },
-            "end" => .End { minutes: 15 },
-            "percentage" => .Percentage { percent: 50 },
-            "full" => .Full,
-            _ => fail invalid_request(),
-        },
-        _ => fail invalid_request(),
-    }
-    model.preset = ""
-    model.selected = 0
-}
-
-fn example_request(people: Vec<Example>, model: Model) -> Request {
+fn scenario(preset: str, people: Vec<Example>) -> Request {
     let participants: Vec<Explicit> = []
     for i in 0..people.len() {
-        let setting = model.settings[i]
+        let p = people[i]
         participants.push(Explicit {
             policy: Policy {
-                id: people[i].id(), required: .Some(setting.required),
-                weight: .Some(setting.weight), attendance_rule: .Some(setting.rule),
+                id: p.id(), required: .Some(preset == "required" || i < 2),
+                weight: .Some(p.weight), attendance_rule: .Some(if preset == "partial" { p.partial } else { .Full }),
             },
-            name: .Some(people[i].name.clone()), time_zone: .Some("UTC"),
+            name: .Some(p.name.clone()), time_zone: .Some("UTC"),
             working_hours: .Some(Hours { start: "13:00", end: "16:00", days: [1] }),
-            calendar_ids: .Some([people[i].id()]),
+            calendar_ids: .Some([p.id()]),
         })
     }
     Request {
@@ -130,37 +75,49 @@ fn example_request(people: Vec<Example>, model: Model) -> Request {
     }
 }
 
-fn interact(event: Event) -> Page fails { FinderError } {
-    let model = event.model.clone()
-    if event.action.kind == "copy" {
-        let copy = start_copy(mut model.clipboard, INSTALL_COMMANDS)
-        return Page { model, copy }
+fn scenarios(mut m: Editor, a: Action) -> Vec<Control> needs { MeetingControls } fails { FinderError } {
+    let pick: Option<u64> = .None
+    if a.kind == "init" || a.kind == "preset" {
+        let name = if a.kind == "init" { "partial" } else { a.value.clone() }
+        for i in 0..PRESETS.len() { if PRESETS[i] == name { pick = .Some(i) } }
+        if pick.is_none() { fail invalid_request() }
+    } else if a.kind != "candidate" {
+        if a.kind != "required" && a.kind != "weight" && a.kind != "rule" { fail invalid_request() }
+        let weight = a.value.parse_i64() ?? 0
+        if a.kind == "weight" && (weight < 1 || weight > 10) {
+            fail invalid("Invalid weight", "Enter a whole number from 1 to 10")
+        }
+        edit(mut m, a)?
+        m.preset = ""
+        m.selected = 0
     }
-    if event.action.kind == "copySucceeded" || event.action.kind == "copyFailed" {
-        let feedback = finish_copy(mut model.clipboard, event.action)
-        return Page { model, feedback }
-    }
-    model.clipboard.pending = ""
-    let day = day_number(EXAMPLE_DATE)? * DAY
-    let people = examples(day)
-    update(mut model, event.action, people)?
-    provide { UtcZones, ExampleClock(day), DemoDirectory, ExampleCalendar(people) } {
-        let request = validate_request(example_request(people, model), true)?
-        let audience = resolve(request)?
-        let result: Option<SearchResult> = if audience.required_count == 0 { .None } else { .Some(search(audience)?) }
-        page(model, people, day, result)
-    }
+    let labels = ["Everyone required", "Make room for optional", "Allow partial attendance"]
+    MeetingControls.project(.Options, [Control {
+        label: labels[i].clone(), active: PRESETS[i] == m.preset,
+    } for i in 0..PRESETS.len()], pick)
 }
 
-pub fn render_site(request: [u8], mut response: [u8]) -> u64 {
-    let text = try {
-        let event = std.json.decode_bytes<Event>(request)?
-        std.json.encode<Page>(interact(event)?)
-    } catch {
-        std.json.Bad { .. } => std.json.encode<FinderError>(invalid_request()),
-        err => std.json.encode<FinderError>(err),
+fn simulate(mut m: Editor, a: Action) -> Screen needs { MeetingControls } fails { FinderError } {
+    let day = day_number(EXAMPLE_DATE)? * DAY
+    let people = examples(day)
+    let presets = scenarios(mut m, a)?
+    provide { UtcZones, ExampleClock(day), DemoDirectory, ExampleCalendar(people) } {
+        let audience = if a.kind == "init" || a.kind == "preset" {
+            let .Some(i) = presets.find_index({ item => item.active }) else { fail invalid_request() }
+            m.preset = PRESETS[i].clone()
+            m.mode = "demo"
+            m.selected = 0
+            m.rules = scenario(m.preset, people)
+            let resolved = resolve(validate_request(m.rules, true)?)?
+            m.people = [editor_person(p) for p in resolved.participants]
+            m.rules.participants = .None
+            resolved
+        } else {
+            if m.people.len() != people.len() { fail invalid_request() }
+            resolve(validate_request(editor_snapshot(m)?, true)?)?
+        }
+        let result: Option<SearchResult> = if audience.required_count == 0 { .None } else { .Some(search(audience)?) }
+        let html = demo_view(mut m, presets, people, day, result, a)
+        Screen { model: m.clone(), html, result, effect: Effect {} }
     }
-    let bytes: [u8] = text
-    if bytes.len() <= response.len() { let _ = std.slice.copy_bytes(mut response, bytes) }
-    bytes.len()
 }

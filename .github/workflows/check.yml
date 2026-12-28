@@ -29,7 +29,7 @@ jobs:
         with:
           path: |
             ~/.cache/meeting-finder/engine-toolchain
-            ~/.cache/blood/pkgs
+            ~/.cache/blood/v1/pkgs
           key: engine-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/search/engine/toolchain/mise.lock', 'package.lock') }}
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile

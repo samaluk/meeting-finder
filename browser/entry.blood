@@ -1,0 +1,13 @@
+namespace browser
+
+@export("finder_editor")
+pub fn editor(request: [u8], mut response: [u8]) -> u64 {
+    provide { Web } { finder.render(request, mut response, false) }
+}
+
+@export("finder_site")
+pub fn site(request: [u8], mut response: [u8]) -> u64 {
+    provide { Web } { finder.render(request, mut response, true) }
+}
+
+pub fn root() -> u64 { 0 }
