@@ -20,8 +20,7 @@ engine_mise() {
 
 browser() (
   cd "$ROOT/browser/$1"
-  # Blood 0.0.22 forces ThinLTO in release mode. Its output varies with object
-  # filenames. Optimize each module for size and strip linker metadata separately.
+  # Disable ThinLTO and strip metadata so object filenames cannot change the output.
   BLOOD_CC="$WASI/bin/clang" BLOOD_WASM_LD="$WASI/bin/wasm-ld" "$BLOOD" build "$1.root" \
     --dev --opt z --lto off --emit cdylib --target wasm32-unknown-unknown -o "$OUT/$1.raw.wasm" >&2
   "$WASI/bin/llvm-strip" --strip-all "$OUT/$1.raw.wasm" -o "$OUT/$1.wasm"
@@ -70,10 +69,7 @@ trap 'rm -rf "$OUT"' EXIT
 
 python3 "$ROOT/scripts/assets.py"
 cd "$ENGINE/rules"
-if [ ! -d "$ROOT/.blood/pkgs" ] || [ "$ROOT/package.lock" -nt "$ROOT/.blood/pkgs" ]; then
-  "$BLOOD" pkg fetch
-  touch "$ROOT/.blood/pkgs"
-fi
+"$BLOOD" pkg fetch
 case "$1" in
   site)
     browsers

@@ -15,7 +15,7 @@ dist/meeting-finder serve --demo --config test/native/requests/team.json --port 
 
 Open [the editor](http://127.0.0.1:4310) on the same machine. Stop it with Ctrl-C. For a remote development host, use a private port forward to the same local port. To test installation without replacing an existing binary, set `PREFIX="$PWD/.blood/trial"` when running `scripts/engine.sh install`.
 
-The first build uses the isolated [toolchain lock](../src/search/engine/toolchain/mise.lock) under `~/.cache/meeting-finder/engine-toolchain`. The compiler, time and HTTP packages use the Blood 0.0.22 revision. The [workspace lock](../package.lock) pins source packages. The compiler and WASI SDK are large downloads. Native installation bundles the committed editor and contracts. It needs no JavaScript runtime or package install.
+The first build uses the isolated [toolchain lock](../src/search/engine/toolchain/mise.lock) under `~/.cache/meeting-finder/engine-toolchain`. The compiler, time and HTTP packages use the Blood 0.0.25 revision. The [workspace lock](../package.lock) pins source packages. The compiler and WASI SDK are large downloads. Native installation bundles the committed editor and contracts. It needs no JavaScript runtime or package install.
 
 ## Verification
 

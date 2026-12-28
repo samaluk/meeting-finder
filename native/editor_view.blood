@@ -1,7 +1,7 @@
 namespace finder
 
 fn escaped(s: str) -> str {
-    let buf = http.HtmlBuf.new()
+    let buf = html.Buffer.new()
     buf.text(s)
     buf.finish().into_str()
 }
