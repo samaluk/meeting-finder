@@ -4,6 +4,33 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { checkClipboard } = require("./clipboard.cjs");
 const csp = JSON.parse(fs.readFileSync("vercel.json")).headers[0].headers[0].value;
+
+async function checkManualInstall(page, commands, blocked) {
+  await page.route(blocked, (route) => route.abort("blockedbyclient"));
+  const [request] = await Promise.all([page.waitForEvent("requestfailed"), page.reload()]);
+  assert.match(request.url(), blocked);
+  if (request.url().includes("wasm.generated")) {
+    await page.locator("#summary").filter({ hasText: "could not run" }).waitFor();
+  }
+  assert(await commands.button.isDisabled());
+  const field = page.getByRole("textbox", { name: "Installation commands" });
+  assert(await field.isVisible());
+  assert(await field.evaluate((el) => el.readOnly));
+  assert.match(await page.locator("#copy-status").innerText(), /select and copy/i);
+  await page.getByRole("link", { name: "Setup guide" }).focus();
+  await page.keyboard.press("Tab");
+  assert(await field.evaluate((el) => document.activeElement === el));
+  await page.keyboard.press("Control+a");
+  assert.equal(
+    await field.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd)),
+    commands.text,
+  );
+  await page.keyboard.press("Control+c");
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), commands.text);
+  assert(await field.evaluate((el) => el.getBoundingClientRect().right <= window.innerWidth));
+  await page.unroute(blocked);
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
   try {
@@ -34,7 +61,10 @@ const csp = JSON.parse(fs.readFileSync("vercel.json")).headers[0].headers[0].val
         button: page.locator("#copy-install"),
         text: await page.locator("#install-commands").textContent(),
       };
-      assert.match(commands.text, /scripts\/engine.sh install/);
+      assert.match(
+        commands.text,
+        /^git clone [^\n]+\ncd meeting-finder\nscripts\/engine.sh install\n[^\n]+ --demo --port 4310$/,
+      );
       const status = page.locator("#copy-status");
       await checkClipboard(page, commands, commands, status, "Commands copied");
       await commands.button.evaluate(async (button) => {
@@ -57,6 +87,15 @@ const csp = JSON.parse(fs.readFileSync("vercel.json")).headers[0].headers[0].val
       assert.match(await page.locator("#summary").textContent(), /at least one required/);
       await page.locator('[data-required="0"]').check();
       assert.match(await page.locator("#summary").textContent(), /coverage/);
+      assert.deepEqual(failures, []);
+      await checkManualInstall(page, commands, /\/wasm\.generated-.*\.js$/);
+      await checkManualInstall(page, commands, /\/index-.*\.js$/);
+      for (const failure of failures.splice(0)) assert.match(failure, /ERR_BLOCKED_BY_CLIENT/);
+      await page.reload();
+      await page.locator(".person-row").first().waitFor();
+      assert(await commands.button.isEnabled());
+      assert.equal(await status.textContent(), "");
+      assert.equal(await page.locator("#install-commands").textContent(), commands.text);
       assert.deepEqual(failures, []);
       console.log(width, "OK", await page.evaluate(() => document.documentElement.scrollWidth));
       await page.close();
