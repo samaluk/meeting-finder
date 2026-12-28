@@ -25,6 +25,7 @@ async function checkManualInstall(page, commands, blocked) {
     await field.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd)),
     commands.text,
   );
+  await page.evaluate(() => navigator.clipboard.writeText("before manual copy"));
   await page.keyboard.press("Control+c");
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), commands.text);
   assert(await field.evaluate((el) => el.getBoundingClientRect().right <= window.innerWidth));
