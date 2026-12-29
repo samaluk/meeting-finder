@@ -92,13 +92,12 @@ Results show rule satisfaction and actual available portions, including when the
 
 ## Public landing page
 
-The `site/` directory is a static introduction and interactive simulated demo. Its Blood WebAssembly module runs the native demo’s resolution and search logic with fictional calendars and a fixed clock. Blood also handles edits, selection and rendering. The browser binding loads the module, dispatches events, updates the DOM and handles the clipboard. It has no Google adapter, calendar server, credential flow, browser storage, or analytics. The local editor and demo use [one Blood UI module](docs/adr/0008-native-application.md) with separate entry points. Only the local page can send HTTP requests.
+The `site/` directory is a static introduction and interactive simulated demo. Its Blood WebAssembly module runs the native demo’s resolution and search logic with fictional calendars and a fixed clock. Blood also handles edits, selection and rendering. The browser binding loads the module, dispatches events, updates the DOM and handles the clipboard. It has no Google adapter, calendar server, credential flow, browser storage, or analytics. The local editor and demo use [one Blood UI module](docs/adr/0008-native-application.md) with separate initial states. Only the local page can send HTTP requests.
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm exec vp run build:site
+scripts/engine.sh site
 ```
 
-Import this repository into Vercel and use the committed `vercel.json` to build `dist/site` from the pnpm lockfile. The production Content Security Policy prohibits network connections from the page. Keep the Vercel project limited to the static output, and do not add Google credentials or calendar configuration as deployment environment variables.
+Import this repository into Vercel and use the committed `vercel.json` to build `dist/site` from the committed static inputs. The production Content Security Policy prohibits network connections from the page. Keep the Vercel project limited to the static output, and do not add Google credentials or calendar configuration as deployment environment variables.
 
 Read [SECURITY.md](SECURITY.md) before using live mode or reporting a vulnerability. `mise run scan-secrets` scans source files for known secret formats. This complements review; personal scheduling exports should stay outside the checkout.

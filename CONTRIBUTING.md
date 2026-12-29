@@ -11,7 +11,7 @@ The normal loop is:
 5. Test an approved boundary, usually resolution, search or a process/HTTP contract.
 6. Run standards and specification review, then commit or open a PR only when requested.
 
-Run `mise install` and `pnpm install --frozen-lockfile` for setup. Run `hk check --all` before a handoff. It checks the Blood packages, native CLI, HTTP, fake provider processes, browser modules, static build, browser binding boundaries, workflows and secrets. `mise run setup-hooks` installs only this repository's local hk hook.
+Run `mise install` for setup. Run `hk check --all` before a handoff. It checks the Blood packages, native CLI, HTTP, fake provider processes, browser modules, static build, browser binding boundaries, workflows and secrets. `mise run setup-hooks` installs only this repository's local hk hook.
 
 The [Pullfrog setup guide](docs/pullfrog.md) describes automated PR review, approval-gated auto-merge, and the repository settings needed to activate them. The workflow alone does not enable automatic merging.
 

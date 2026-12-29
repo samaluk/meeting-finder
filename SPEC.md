@@ -190,7 +190,7 @@ These constraints are part of the current baseline. Implementation details may e
 - Availability queries use batches of at most 50 calendars and at most two simultaneous batches. Provider process timeout defaults to 60 seconds and is configurable with `MEETING_FINDER_GWS_TIMEOUT_MS`.
 - The local server binds to `127.0.0.1`, validates Host and Origin, offers no CORS, and has no public authentication flow. An explicit `serve --proxy-origin` HTTPS origin permits access through a private reverse proxy such as Tailscale Serve while retaining the loopback binding and exact origin checks.
 - Authentication is reused from `gws`. The web does not request credentials, and availability is not stored. Local configuration files remain under the user's control.
-- Verification uses Blood checks and tests, strict TypeScript for the static browser binding, controlled time, simulated services, and process and browser contracts that never need real calendars. The live adapter is exercised with upstream-shaped fixtures and fake child processes; it is not tested with real credentials.
+- Verification uses Blood checks and tests, a byte-checked blood-web runtime, controlled time, simulated services, and process and browser contracts that never need real calendars. The live adapter is exercised with upstream-shaped fixtures and fake child processes; it is not tested with real credentials.
 - Support for 100 people is a functional limit. No latency target or guarantee is currently defined; duration depends on directory access, permissions, and provider queries.
 
 ## 7. Deferred work and non-goals

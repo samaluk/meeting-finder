@@ -18,9 +18,9 @@ The live adapter constructs arguments from a closed set of read operations. Cred
 
 ## Browser boundaries
 
-The editor loads configuration and resolves an audience without searching. A source change marks the list stale. Re-resolving replaces manual list edits. Searches and downloads use a resolved snapshot containing meeting rules and participants. The editor ignores completions that no longer match the pending revision. Host code aborts superseded fetches. No browser storage is used.
+The editor loads configuration and resolves an audience without searching. A source change marks the list stale. Re-resolving replaces manual list edits. Searches and downloads use a resolved snapshot containing meeting rules and participants. The editor ignores completions that no longer match the pending revision. Blood requests cancellation through `Cmds.fetch_abort`. No browser storage is used.
 
-Blood renders HTML and escapes user and provider text. The browser formats marked instants through its locale and timezone database. Copy buttons exist only on valid candidates. The public demonstration has its own entry point with a fixed clock, UTC and synthetic services. Both entries share [one module](adr/0008-native-application.md) with zero host imports. The server embeds it alongside assets and discovery files at build time. Vercel builds only the static demonstration and excludes the local HTTP binding.
+Blood renders HTML and escapes user and provider text. The browser formats marked instants through its locale and timezone database. Copy buttons exist only on valid candidates. The public demonstration mounts the same island with a fixed clock, UTC and synthetic services. Both surfaces share [one module](adr/0008-native-application.md) with zero host imports. The server embeds it alongside assets and discovery files at build time. Vercel builds only the static demonstration under a policy that forbids connections.
 
 ## Wire compatibility
 

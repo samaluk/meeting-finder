@@ -21,37 +21,31 @@ The first build uses the isolated [toolchain lock](../src/search/engine/toolchai
 
 ```sh
 mise install
-pnpm install --frozen-lockfile
 hk check --all
 ```
 
-The full gate checks formatting, types, browser imports, workflow syntax, secrets, native contracts, engine properties, a byte-for-byte WebAssembly rebuild and the static Vercel build. Install local hooks with `mise run setup-hooks`. Node and pnpm are developer and static-site tools. The standalone application does not run them.
+The gate runs Blood checks, workflow and shell lint, secret scanning, native contracts, engine properties, a byte-for-byte Wasm rebuild and Chromium journeys. Install local hooks with `mise run setup-hooks`. The installed application and site build need no Node or package manager for JavaScript. The checks use mise’s uv to run pinned Python packages in isolated environments.
 
-| Change                             | Focused command                                          |
-| ---------------------------------- | -------------------------------------------------------- |
-| Ranking and attendance             | `scripts/engine.sh test`                                 |
-| Blood browser logic                | `scripts/engine.sh site` then `scripts/engine.sh native` |
-| CLI and DST                        | `python3 test/native/parity.py`                          |
-| Loopback and discovery             | `python3 test/native/http_contract.py`                   |
-| Provider and cancellation          | `python3 test/native/gws_contract.py`                    |
-| Editor and public demo transitions | `node test/native/browser.mjs`                           |
-| Static output                      | `pnpm exec vp run build:site`                            |
-| All Blood and contract checks      | `scripts/engine.sh check`                                |
-
-The process tests use an isolated PATH containing only a synthetic `gws`.
+| Change | Focused command |
+| --- | --- |
+| Ranking and attendance | `scripts/engine.sh test` |
+| Blood browser logic | `scripts/engine.sh site` then `scripts/engine.sh native` |
+| CLI and DST | `python3 test/native/parity.py` |
+| Loopback and discovery | `python3 test/native/http_contract.py` |
+| Provider and cancellation | `python3 test/native/gws_contract.py` |
+| Wasm and browser journeys | `scripts/browser-check.sh dist/meeting-finder` |
+| Static output from committed assets | `scripts/static.sh` |
+| All Blood and contract checks | `scripts/engine.sh check` |
 
 ## Browser journeys
 
-Use [Bloodwright 0.1.3](https://github.com/Thimorrow/bloodwright) on the developer PATH with the repository's Node 24.22.1. The runner supplies the `@playwright/test` import. It runs each [case](../test/native/meeting.test.mjs) in a new process with fresh Chromium state. The editor uses the real loopback executable with no provider on PATH. The demo uses the built files under the Vercel content policy.
+Build the site and native executable before running the focused browser check. The first run downloads Chromium unless `CHROMIUM` specifies an executable. On a minimal Linux host install its system libraries with `uv run --no-project --with playwright==1.66.1 playwright install-deps chromium`.
 
-```sh
-scripts/engine.sh native
-vp run build:site
-bloodwright install chromium
-bloodwright test --browser chromium --isolate-tests --workers 1 --last-failed-file dist/bloodwright.json test/native/meeting.test.mjs
-```
+[Wasmtime](../test/native/browser.py) runs the shipped zero-import module against synthetic fixtures and the demo CLI. [Playwright for Python](../test/native/journeys.py) runs Chromium in fresh contexts at 1366 and 390 pixels. It starts a demo server on a random loopback port with an empty provider path. Static requests are fulfilled from the build under Vercel’s CSP. The clipboard check seeds unrelated text and reads back the manual copy by pasting into a separate tab.
 
-The extended Playwright Core journeys cover IME, downloads, large audiences and failed script loading. Make `playwright-core` available to Node, set `CHROMIUM` to its browser executable, build both targets, then run `node test/native/journey.cjs` and `node test/native/static.cjs`.
+Bloodwright 0.1.3 runs JavaScript test modules. Its four pre-migration cases passed against this island. The maintained tests use Python so the repository needs no authored JavaScript tests. Playwright bundles its own driver. The Blood VM runs the clipboard state tests, but refuses the full UI surface because it requires host effects.
+
+The Blood builder and Vercel’s shell copy must produce identical directories. The gate compares all files and fails on unexpected output. [ADR 0008](adr/0008-native-application.md) records the remaining browser API gaps.
 
 ## Migration evidence
 
