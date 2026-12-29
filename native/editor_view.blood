@@ -123,7 +123,7 @@ fn people_view(m: Editor) -> str needs { MeetingControls } {
     html
 }
 
-fn editor_view(m: Editor, action: str) -> str needs { MeetingControls } {
+fn editor_view(m: Editor) -> str needs { MeetingControls } {
     let mode = if m.mode == "demo" { "Demo · simulated" } else { "Live · read only" }
     let notice = "<div id='notice'>"
     if m.message != "" { notice.push("<p role='alert' class='notice error'>${escaped(m.message)}</p>") }
@@ -135,12 +135,6 @@ fn editor_view(m: Editor, action: str) -> str needs { MeetingControls } {
     else { results.push("<div class='empty'>Review the audience and search to compare times.</div>") }
     results.push("</div></section>")
 
-    match action {
-        "weight" | "amount" | "duration" | "buffer" | "step" | "minimum" | "maxResults" =>
-            return "$notice${resolve_view(m)}$results",
-        "sourceWeight" => return "",
-        _ => {},
-    }
     let html = "<div id='root'><header class='topbar'><div class='brand'><span class='mark'>M</span>Meeting Finder</div><button class='mode ${escaped(m.mode)}' data-action='mode' title='Switch mode'>$mode</button></header>"
     html.push("<main class='shell'><div class='page-head'><div><h1>Find a meeting time</h1><p class='page-lede'>Compare availability without sending invitations.</p></div><button class='button secondary' data-action='example'>View example</button></div>")
     html.push(meeting_view(m.rules))

@@ -98,6 +98,7 @@ fn scenarios(mut m: Editor, a: Action) -> Vec<Control> needs { MeetingControls }
 }
 
 fn simulate(mut m: Editor, a: Action) -> Screen needs { MeetingControls } fails { FinderError } {
+    m.message = ""
     let day = day_number(EXAMPLE_DATE)? * DAY
     let people = examples(day)
     let presets = scenarios(mut m, a)?

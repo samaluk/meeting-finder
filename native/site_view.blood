@@ -76,6 +76,7 @@ fn demo_view(mut m: Editor, presets: Vec<Control>, people: Vec<Example>, day: i6
     result: Option<SearchResult>, action: Action) -> str needs { MeetingControls }
 {
     let summary = "<p class='decision' data-valid='false'>Choose at least one required person</p>"
+    if m.message != "" { summary = escaped(m.message) }
     let candidates = ""
     let selected: Option<Candidate> = .None
     if result is .Some(r) {
@@ -112,13 +113,17 @@ fn demo_view(mut m: Editor, presets: Vec<Control>, people: Vec<Example>, day: i6
     let rows = ""
     for i in 0..people.len() {
         let details = evidence(people[i], i, day, selected)
-        if action.kind == "weight" && i == action.index { rows.push(details) }
-        else { rows.push(row(people[i], i, m.people[i].person, controls[i], details)) }
+        rows.push(row(people[i], i, m.people[i].person, controls[i], details))
     }
-    if action.kind != "weight" { rows = "<div id='people'>$rows</div>" }
     let buttons = ""
     for i in 0..presets.len() {
         buttons.push("<button data-action='preset' data-index='$i' value='${PRESETS[i]}' aria-pressed='${presets[i].active}'>${escaped(presets[i].label)}</button>")
     }
-    "<div id='presets'>$buttons</div>$rows<div id='summary'>$summary</div><div id='candidates'>$candidates</div>"
+    let html = "<div id='presets' class='presets' role='group' aria-label='Demo scenarios'>$buttons</div><div class='demo-ledger'><div class='schedule'>"
+    html.push("<div class='schedule-heading'><span>Monday 7 January 2030</span><span>60 min · UTC</span></div>")
+    html.push("<div class='timeline-heading' aria-hidden='true'><span>Person and attendance rule</span><div><span>13:00</span><span>14:00</span><span>15:00</span><span>16:00</span></div></div>")
+    html.push("<div id='people'>$rows</div><div class='legend'><span><i class='legend-free'></i> Free</span><span><i class='legend-busy'></i> Busy</span><span><i class='legend-unknown'></i> Unknown</span><span class='meeting-key'><i class='legend-meeting'></i> Selected meeting</span></div></div>")
+    html.push("<aside class='verdict' aria-labelledby='verdict-heading'><p class='eyebrow' id='verdict-heading'>Verdict</p><div id='summary' aria-live='polite' aria-atomic='true'>$summary</div><div id='candidates'>$candidates</div>")
+    html.push("<p class='verdict-note'>Coverage counts attendance rules met, not person-minutes or acceptance odds</p></aside></div>")
+    html
 }

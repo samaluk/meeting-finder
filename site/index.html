@@ -11,9 +11,9 @@
     <title>Meeting Finder — a little less calendar Tetris</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/site.css" />
-    <script type="module" src="/main.ts"></script>
+    <script type="module" src="/assets/bridge.js"></script>
   </head>
-  <body>
+  <body id="bridge">
     <a class="skip" href="#main">Skip to content</a>
     <div class="page">
       <header class="navigation">
@@ -65,46 +65,48 @@
             Change who’s required, their weight, or how long they need to join. The real search
             engine does the rest, right here in your browser.
           </p>
-          <div id="presets" class="presets" role="group" aria-label="Demo scenarios"></div>
-          <div class="demo-ledger">
-            <div class="schedule">
-              <div class="schedule-heading">
-                <span>Monday 7 January 2030</span><span>60 min · UTC</span>
+          <div id="island">
+            <div id="presets" class="presets" role="group" aria-label="Demo scenarios"></div>
+            <div class="demo-ledger">
+              <div class="schedule">
+                <div class="schedule-heading">
+                  <span>Monday 7 January 2030</span><span>60 min · UTC</span>
+                </div>
+                <div class="timeline-heading" aria-hidden="true">
+                  <span>Person and attendance rule</span>
+                  <div><span>13:00</span><span>14:00</span><span>15:00</span><span>16:00</span></div>
+                </div>
+                <div id="people">
+                  <p class="fallback">
+                    For example: Alex and Blair are required. Casey joins the first 15 minutes; Devon
+                    joins the last 15. Unknown calendars never count as free.
+                  </p>
+                </div>
+                <div class="legend">
+                  <span><i class="legend-free"></i> Free</span
+                  ><span><i class="legend-busy"></i> Busy</span
+                  ><span><i class="legend-unknown"></i> Unknown</span
+                  ><span class="meeting-key"><i class="legend-meeting"></i> Selected meeting</span>
+                </div>
               </div>
-              <div class="timeline-heading" aria-hidden="true">
-                <span>Person and attendance rule</span>
-                <div><span>13:00</span><span>14:00</span><span>15:00</span><span>16:00</span></div>
-              </div>
-              <div id="people">
-                <p class="fallback">
-                  For example: Alex and Blair are required. Casey joins the first 15 minutes; Devon
-                  joins the last 15. Unknown calendars never count as free.
+              <aside class="verdict" aria-labelledby="verdict-heading">
+                <p class="eyebrow" id="verdict-heading">Verdict</p>
+                <div id="summary" aria-live="polite" aria-atomic="true">
+                  <p class="score">12<span>/14</span></p>
+                  <p>weight represented in the example</p>
+                  <noscript
+                    ><p>
+                      Enable JavaScript to change the example. Live calendar access runs only in the
+                      local application.
+                    </p></noscript
+                  >
+                </div>
+                <div id="candidates"></div>
+                <p class="verdict-note">
+                  Coverage counts attendance rules met, not person-minutes or acceptance odds
                 </p>
-              </div>
-              <div class="legend">
-                <span><i class="legend-free"></i> Free</span
-                ><span><i class="legend-busy"></i> Busy</span
-                ><span><i class="legend-unknown"></i> Unknown</span
-                ><span class="meeting-key"><i class="legend-meeting"></i> Selected meeting</span>
-              </div>
+              </aside>
             </div>
-            <aside class="verdict" aria-labelledby="verdict-heading">
-              <p class="eyebrow" id="verdict-heading">Verdict</p>
-              <div id="summary" aria-live="polite" aria-atomic="true">
-                <p class="score">12<span>/14</span></p>
-                <p>weight represented in the example</p>
-                <noscript
-                  ><p>
-                    Enable JavaScript to change the example. Live calendar access runs only in the
-                    local application.
-                  </p></noscript
-                >
-              </div>
-              <div id="candidates"></div>
-              <p class="verdict-note">
-                Coverage counts attendance rules met, not person-minutes or acceptance odds
-              </p>
-            </aside>
           </div>
           <p class="simulation-note">
             Fictional people and simulated calendars. No account, credentials or calendar API calls.

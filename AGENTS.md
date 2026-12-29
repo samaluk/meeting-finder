@@ -4,9 +4,9 @@ Meeting Finder is designed from the domain language in [GLOSSARY.md](GLOSSARY.md
 
 Keep domain and application rules independent of CLI, HTTP, browser, and `gws`. Add provider behavior through the `Directory` and `CalendarAvailability` services. Keep live and demo provider selection at the composition boundary in [native/main.blood](native/main.blood) and [native/http.blood](native/http.blood). Runtime resources belong at entry points and must be interruptible and scoped.
 
-Use the public interfaces in [src/README.md](src/README.md) before adding or importing implementation code. `vp run lint:boundaries` checks browser dependency direction. Blood packages declare their capabilities and services.
+Use the public interfaces in [src/README.md](src/README.md) before adding or importing implementation code. `python3 scripts/web-boundaries.py` checks browser sources and the shipped runtime. Blood packages declare their capabilities and services.
 
-Use the locked Blood toolchain and TypeScript 7.0.2 for the remaining static browser binding. Use schemas and typed `FinderError` values at boundaries. Use `Clock` for application time. Do not add a second source of truth for request, audience, or search rules.
+Use the locked Blood toolchain and blood-web for both browser surfaces. Keep browser API exceptions in the adapter described by [ADR 0008](docs/adr/0008-native-application.md). Use schemas and typed `FinderError` values at boundaries. Use `Clock` for application time. Do not add a second source of truth for request, audience, or search rules.
 
 The first test seams are `resolve`, `search`, and one CLI process contract. Test provider process handling, HTTP, and browser behavior at their own boundaries. Prefer behavior and contract tests over tests that freeze private helpers.
 

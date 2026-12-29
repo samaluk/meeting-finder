@@ -28,8 +28,8 @@ browser() (
     "$(base64 <"$OUT/browser.wasm" | tr -d '\n')" >"$OUT/wasm.generated.js"
 )
 
-native() (
-  cd "$ROOT/native"
+compile() (
+  cd "$ROOT/$1"
   if [[ -z "${BLOOD_CC:-}" ]] && ! clang --version >/dev/null 2>&1 && [[ "$(uname)" == Linux ]]; then
     host_clang="$(mise where conda:clang@23.1.7)/bin/clang"
     lld="$(mise where conda:lld@23.1.7)"
@@ -38,7 +38,14 @@ native() (
     chmod +x "$OUT/clang"
     export BLOOD_CC="$OUT/clang"
   fi
-  "$BLOOD" build finder.main -o "$1"
+  "$BLOOD" build "$2" -o "$3"
+)
+
+static_site() (
+  compile site landing.main "$OUT/landing"
+  cd "$ROOT"
+  rm -rf dist/site
+  "$OUT/landing"
 )
 
 case "${1:-}" in build | site | native | install | check | test) ;; *) usage ;; esac
@@ -70,10 +77,11 @@ case "$1" in
     browser
     cp "$OUT/wasm.generated.js" "$ROOT/web/assets/wasm.generated.js"
     python3 "$ROOT/scripts/assets.py"
+    static_site
     ;;
   build | native | install)
     mkdir -p "$ROOT/dist"
-    native "$ROOT/dist/meeting-finder"
+    compile native finder.main "$ROOT/dist/meeting-finder"
     if [[ "$1" == install ]]; then
       destination="${PREFIX:-$HOME/.local}/bin"
       mkdir -p "$destination"
@@ -86,11 +94,15 @@ case "$1" in
     "$BLOOD" check
     "$BLOOD" lint
     "$BLOOD" test --engine vm
-    native "$OUT/meeting-finder"
+    compile native finder.main "$OUT/meeting-finder"
     python3 "$ROOT/test/native/parity.py" "$OUT/meeting-finder"
     python3 "$ROOT/test/native/http_contract.py" "$OUT/meeting-finder"
     python3 "$ROOT/test/native/gws_contract.py" "$OUT/meeting-finder"
-    node "$ROOT/test/native/browser.mjs" "$OUT/meeting-finder"
+    (cd "$ROOT/browser" && "$BLOOD" check && "$BLOOD" lint)
+    (cd "$ROOT/site" && "$BLOOD" check && "$BLOOD" lint)
+    static_site
+    (cd "$ROOT" && scripts/static.sh "$OUT/vercel" && diff -r dist/site "$OUT/vercel")
+    "$ROOT/scripts/browser-check.sh" "$OUT/meeting-finder"
     browser
     cmp "$OUT/wasm.generated.js" "$ROOT/web/assets/wasm.generated.js" || {
       printf 'The browser module is stale. Run %s site.\n' "$0" >&2

@@ -1,0 +1,133 @@
+namespace finder
+
+pub struct Session {
+    landing: bool,
+    model: Editor = Editor {},
+    actions: Vec<Action> = [],
+}
+
+pub fn session(landing: bool) -> Session { Session { landing } }
+
+fn plain(text: str) -> str {
+    if !text.contains("&") { return text.clone() }
+    text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+}
+
+fn bind_field(mut s: Session, mut v: web.View<u32>, tag: str, attrs: str, draft: Action) {
+    let action = Action { kind: "" }
+    let pos = 0u64
+    let checkbox = false
+    let checked = false
+    let selected = false
+    while pos < attrs.len {
+        while pos < attrs.len && attrs.byte(pos) == ' ' { pos += 1 }
+        let start = pos
+        while pos < attrs.len && attrs.byte(pos) != '=' && attrs.byte(pos) != ' ' { pos += 1 }
+        let key = attrs[start..pos].clone()
+        let value = ""
+        if pos < attrs.len && attrs.byte(pos) == '=' {
+            pos += 2
+            let from = pos
+            while pos < attrs.len && attrs.byte(pos) != '\'' { pos += 1 }
+            value = plain(attrs[from..pos].clone())
+            pos += 1
+        }
+        match key {
+            "checked" => checked = true,
+            "selected" => selected = true,
+            "type" => checkbox = value == "checkbox",
+            "data-action" => action.kind = value.clone(),
+            "data-index" => action.index = value.parse_u64() ?? 0,
+            "value" => action.value = value.clone(),
+            "id" => v.key(value),
+            _ => {},
+        }
+        v.attr(key, value)
+    }
+    if checkbox { v.prop_bool("checked", checked) }
+    else if tag == "input" {
+        let editing = action.kind == draft.kind && action.index == draft.index
+        v.prop_str("value", if editing { draft.value } else { action.value })
+    }
+    if tag == "option" { v.prop_bool("selected", selected) }
+    if action.kind != "" {
+        let id = s.actions.len().to_u32()
+        if tag == "button" { v.on_click(id) } else { v.on_input(id) }
+        s.actions.push(move action)
+    }
+}
+
+fn view(mut s: Session, markup: str, draft: Action) -> web.View<u32> {
+    let v = web.View.new<u32>()
+    s.actions.clear()
+    let pos = 0u64
+    while pos < markup.len {
+        let start = pos
+        while pos < markup.len && markup.byte(pos) != '<' { pos += 1 }
+        if start < pos { v.text(plain(markup[start..pos].clone())) }
+        if pos == markup.len { break }
+        pos += 1
+        let from = pos
+        while pos < markup.len && markup.byte(pos) != ' ' && markup.byte(pos) != '>' { pos += 1 }
+        let tag = markup[from..pos].clone()
+        let attrs = pos
+        while pos < markup.len && markup.byte(pos) != '>' { pos += 1 }
+        if tag.starts_with("/") { v.close() }
+        else {
+            let _ = v.open(tag)
+            bind_field(mut s, mut v, tag, markup[attrs..pos].clone(), draft)
+            if tag == "input" || tag == "br" { v.close() }
+        }
+        pos += 1
+    }
+    v
+}
+
+fn update(mut h: web.IslandHost<Session, u32>, action: Action, revision: u64, mut out: [u8]) -> u32 needs { MeetingControls } {
+    let before = h.state.model.revision
+    let page = screen(BrowserEvent { model: h.state.model.clone(), action: action.clone(), revision }, h.state.landing)
+    h.state.model = page.model.clone()
+    let e = page.effect
+    let current = page.model.revision.to_u32()
+    if before != page.model.revision { h.cmds.fetch_abort(before.to_u32()) }
+    if !h.state.landing && e.path != "" {
+        let req = web.FetchReq.new(if e.body == "" { "GET" } else { "POST" }, e.path)
+        if e.body != "" {
+            req.header("Content-Type", "application/json")
+            req.body = e.body.clone()
+        }
+        h.cmds.fetch(current, req)
+    }
+    if e.copy != "" { h.cmds.port("bridge", "copy\n${page.model.clipboard.attempt}\n${e.copy}") }
+    if e.download != "" { h.cmds.port("bridge", "download\n${e.download}") }
+    if e.feedback is .Some(f) { h.cmds.port("bridge", "feedback\n${f.fallback}\n${f.message}") }
+    if page.html == "" || e.download != "" { return h.emit_cmds_only(mut out) }
+    h.cmds.port("bridge", "refresh")
+    let next = view(mut h.state, page.html, action)
+    if action.kind == "init" { return h.mount(move next, mut out) }
+    h.commit(move next, mut out)
+}
+
+pub fn island_dispatch(mut h: web.IslandHost<Session, u32>, slot: Option<u32>, event: Option<web.HostEvent>, payload: str, mut out: [u8]) -> u32 needs { MeetingControls } {
+    let revision = h.state.model.revision
+    let a = Action { kind: "init" }
+    if slot is .Some(id) {
+        let .Some((index, kind)) = h.binding_at(id) else { return 0 }
+        a = h.state.actions[index.to_u64()].clone()
+        if kind == web.EVENT_INPUT {
+            a.value = if a.kind == "required" || a.kind == "sourceRequired" { if payload == "1" { "true" } else { "false" } } else { payload.clone() }
+        }
+    } else if event is .Some(ev) {
+        match ev {
+            .FetchOk(id, reply) => {
+                revision = id.to_u64()
+                a.kind = if reply.status >= 200 && reply.status < 300 { "response" } else { "error" }
+                a.value = reply.body.clone()
+            },
+            .FetchErr(id, _) => { revision = id.to_u64(); a.kind = "error" },
+            .Broadcast(msg) => { a.kind = msg.topic.clone(); a.index = msg.data.parse_u64() ?? 0 },
+            _ => return 0,
+        }
+    }
+    update(mut h, a, revision, mut out)
+}

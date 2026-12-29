@@ -12,8 +12,8 @@ assets = {
     "GUIDE": contracts / "docs.md",
     "AGENT_SKILL": contracts / "SKILL.md",
     "EDITOR_HTML": web / "editor.html",
-    "EDITOR_JS": web / "assets/host.js",
-    "EDITOR_ENTRY": web / "assets/editor.js",
+    "EDITOR_JS": web / "assets/blood-dom.min.js",
+    "EDITOR_ENTRY": web / "assets/bridge.js",
     "EDITOR_CSS": web / "assets/style.css",
     "BROWSER_MODULE": web / "assets/wasm.generated.js",
 }
