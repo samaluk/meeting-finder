@@ -163,5 +163,23 @@ Lock {
       path: "pkg/verify"
       test_only: true
     }
+    LockedDep {
+      name: "web"
+      url: "https://github.com/anomalyco/blood-web.git"
+      version: "0.1.0"
+      commit: "49f7dca595840836a4edbdd2894113de9f5e3cd0"
+      hash: "blake3:fc8598f6f1a81f7930641498fe3708a463f8584008f437c8ba5a8e44958d5d20"
+      path: "pkg/web"
+    }
+    LockedDep {
+      name: "web_build"
+      url: "https://github.com/anomalyco/blood-web.git"
+      version: "0.1.0"
+      commit: "49f7dca595840836a4edbdd2894113de9f5e3cd0"
+      hash: "blake3:842afca6d1a051daea34e32c1aae46c7cfe30720e8aaee9235eb96f22c70f5da"
+      path: "pkg/web_build"
+      deps: ["web"]
+      caps: [.Fs, .Stdio]
+    }
   ]
 }

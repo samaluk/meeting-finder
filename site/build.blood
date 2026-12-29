@@ -1,0 +1,28 @@
+namespace landing
+
+fn build() needs { std.sys.Fs } fails { std.sys.IoError } {
+    let site = web_build.Site.new("dist/site")
+    site.public_dir = "site/public"
+    site.emit_cf_headers = false
+    site.emit_manifest = false
+    site.emit_robots = false
+    site.add_raw_file("index.html", "site/index.html")?
+    site.add_raw_file("site.css", "site/site.css")?
+    site.add_raw_file("blood-web.LICENSE", "web/blood-web.LICENSE")?
+    for file in ["blood-dom.min.js", "bridge.js", "wasm.generated.js"] {
+        site.add_raw_file("assets/$file", "web/assets/$file")?
+    }
+    let _ = site.build()?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try { build()? } catch {
+            e => {
+                std.sys.Stdio.eprintln("Static site build failed: $e")
+                return 1u8
+            }
+        }
+        0u8
+    }
+}

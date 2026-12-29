@@ -3,7 +3,7 @@ namespace finder
 const PAGES: [str; 12] = [
     "/", "/schema.json", "/openapi.json", "/docs", "/llms.txt", "/.well-known/api-catalog",
     "/.well-known/agent-skills/index.json", "/.well-known/agent-skills/meeting-finder.md",
-    "/assets/style.css", "/assets/host.js", "/assets/wasm.generated.js", "/assets/editor.js",
+    "/assets/style.css", "/assets/blood-dom.min.js", "/assets/wasm.generated.js", "/assets/bridge.js",
 ]
 
 fn document(body: str, mime: str) -> http.Response {

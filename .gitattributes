@@ -1,1 +1,2 @@
 *.generated.js linguist-generated -diff
+web/assets/blood-dom.min.js linguist-vendored -diff

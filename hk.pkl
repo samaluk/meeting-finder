@@ -1,14 +1,12 @@
 amends "package://github.com/jdx/hk/releases/download/v2.5.0/hk@2.5.0#/Config.pkl"
 
 local stagedChecks = new Mapping {
-  ["format"] {
-    glob = List("**/*.json", "**/*.md", "**/*.ts", "**/*.html", "**/*.css", ".github/**/*.yml", ".github/**/*.yaml", "pnpm-workspace.yaml")
-    check = "./node_modules/.bin/vp fmt --check {{files}}"
-    fix = "./node_modules/.bin/vp fmt {{files}}"
+  ["web"] {
+    check = "python3 scripts/web-boundaries.py"
   }
-  ["lint"] {
-    glob = List("**/*.ts")
-    check = "./node_modules/.bin/vp lint {{files}}"
+  ["shellcheck"] {
+    glob = List("scripts/*.sh")
+    check = "shellcheck {{files}}"
   }
   ["jactionlint"] {
     glob = List(".github/workflows/*.yml", ".github/workflows/*.yaml")
@@ -17,17 +15,14 @@ local stagedChecks = new Mapping {
 }
 
 local fullChecks = new Mapping {
-  ["static"] {
-    check = "./node_modules/.bin/vp check"
+  ["web"] {
+    check = "python3 scripts/web-boundaries.py"
   }
-  ["boundaries"] {
-    check = "./node_modules/.bin/vp run lint:boundaries"
+  ["shellcheck"] {
+    check = "shellcheck scripts/*.sh"
   }
   ["engine"] {
     check = "scripts/engine.sh check"
-  }
-  ["site"] {
-    check = "./node_modules/.bin/vp run build:site"
   }
   ["jactionlint"] {
     check = "jactionlint"

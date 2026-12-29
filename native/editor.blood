@@ -319,9 +319,15 @@ fn screen(event: BrowserEvent, landing: bool) -> Screen needs { MeetingControls 
     model.clipboard.pending = ""
     if landing {
         return try { simulate(mut model, a)? } catch {
-            err => Screen {
-                model, effect: Effect {},
-                html: "<div id='summary'>${escaped(error_message(err))}</div><div id='candidates'></div>",
+            err => {
+                let day = day_number(EXAMPLE_DATE) ?? 0
+                let people = examples(day * DAY)
+                let presets = scenarios(mut model, Action { kind: "candidate" }) ?? []
+                model.message = error_message(err)
+                let html = if model.people.len() == people.len() {
+                    demo_view(mut model, presets, people, day * DAY, .None, a)
+                } else { "<p>${escaped(model.message)}</p>" }
+                Screen { model, effect: Effect {}, html }
             },
         }
     }
@@ -332,7 +338,7 @@ fn screen(event: BrowserEvent, landing: bool) -> Screen needs { MeetingControls 
             Effect {}
         },
     }
-    let html = editor_view(model, a.kind)
+    let html = editor_view(model)
     Screen { model, effect, html }
 }
 
