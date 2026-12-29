@@ -13,7 +13,7 @@ The normal loop is:
 
 Run `mise install` for setup. Run `hk check --all` before a handoff. It checks the Blood packages, native CLI, HTTP, fake provider processes, browser modules, static build, browser binding boundaries, workflows and secrets. `mise run setup-hooks` installs only this repository's local hk hook.
 
-The [Pullfrog setup guide](docs/pullfrog.md) describes automated PR review, approval-gated auto-merge, and the repository settings needed to activate them. The workflow alone does not enable automatic merging.
+[Pullfrog](docs/pullfrog.md) reviews and approves PRs but never merges them. Agents merge their own PRs after reading the review body and threads. Check each finding against the code and fix it or explain why no change is needed. Zero unresolved threads does not mean zero findings. A separate bot merges Renovate PRs after Pullfrog approves them.
 
 Use demo mode for examples and tests that need no Google account. Live provider tests use an isolated fake `gws` executable; they must not invoke a user's real calendars. Keep credentials and personal configuration out of the repository.
 
