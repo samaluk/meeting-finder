@@ -1,0 +1,23 @@
+namespace finder
+
+test "only the latest copy attempt can publish feedback once" {
+    let clipboard = Clipboard {}
+    for source in [INSTALL_COMMANDS, "proposal-1"] {
+        for outcome in ["copyFailed", "copySucceeded"] {
+            let _ = start_copy(mut clipboard, source)
+            let stale = Action { kind: "copySucceeded", index: clipboard.attempt }
+            let _ = start_copy(mut clipboard, source)
+            let current = Action { kind: outcome.clone(), index: clipboard.attempt }
+            assert finish_copy(mut clipboard, stale).is_none()
+            let result = finish_copy(mut clipboard, current)
+            assert result.is_some()
+            if result is .Some(feedback) {
+                if outcome == "copyFailed" { assert feedback.fallback == source }
+                else { assert feedback.fallback == "" }
+                assert feedback.message.lower().contains(if source == INSTALL_COMMANDS { "commands" } else { "proposal" })
+            }
+            assert finish_copy(mut clipboard, current).is_none()
+            assert finish_copy(mut clipboard, stale).is_none()
+        }
+    }
+}
