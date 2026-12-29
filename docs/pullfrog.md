@@ -1,6 +1,6 @@
 # Pullfrog review
 
-Pullfrog reviews and approves PRs. Keep Pullfrog auto-merge disabled. Agents merge their own PRs after review. A separate bot merges Renovate PRs after Pullfrog approves them. Both must satisfy the branch rules below.
+Pullfrog reviews and approves PRs. Keep Pullfrog auto-merge disabled. Agents merge their own PRs after review. All merges must satisfy the branch rules below.
 
 Before merging, read the Pullfrog review body and all review threads. Check each finding against the code, then fix it or explain why no change is needed. Zero unresolved threads does not mean zero findings. An approval can include non-blocking findings in the review body.
 
