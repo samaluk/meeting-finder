@@ -1,6 +1,15 @@
 amends "package://github.com/jdx/hk/releases/download/v2.5.0/hk@2.5.0#/Config.pkl"
 
+local skillCheck = "python3 scripts/blood-skill.py"
+
 local stagedChecks = new Mapping {
+  ["blood-skill"] {
+    glob = List(
+      ".agents/skills/**", ".claude/skills/**", "src/search/engine/toolchain/*",
+      "scripts/blood-skill.py", "scripts/engine.sh"
+    )
+    check = skillCheck
+  }
   ["web"] {
     check = "python3 scripts/web-boundaries.py"
   }
@@ -15,6 +24,9 @@ local stagedChecks = new Mapping {
 }
 
 local fullChecks = new Mapping {
+  ["blood-skill"] {
+    check = skillCheck
+  }
   ["web"] {
     check = "python3 scripts/web-boundaries.py"
   }

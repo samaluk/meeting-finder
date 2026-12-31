@@ -8,6 +8,8 @@ Use the public interfaces in [src/README.md](src/README.md) before adding or imp
 
 Use the locked Blood toolchain and blood-web for both browser surfaces. Keep browser API exceptions in the adapter described by [ADR 0008](docs/adr/0008-native-application.md). Use schemas and typed `FinderError` values at boundaries. Use `Clock` for application time. Do not add a second source of truth for request, audience, or search rules.
 
+Use the [bundled Blood skill](.agents/skills/blood/) for Blood work. After changing the compiler pin, run `python3 scripts/blood-skill.py --sync`.
+
 The first test seams are `resolve`, `search`, and one CLI process contract. Test provider process handling, HTTP, and browser behavior at their own boundaries. Prefer behavior and contract tests over tests that freeze private helpers.
 
 Before handing off a change, run the checks relevant to it; for a baseline change use `hk check --all`. Keep changes focused, document material design decisions, and do not claim a public release, deployment, or remote issue exists unless it does.

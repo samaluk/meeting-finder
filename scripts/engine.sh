@@ -7,7 +7,7 @@ ENGINE="$ROOT/src/search/engine"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/meeting-finder/engine-toolchain"
 
 usage() {
-  printf 'Usage: %s build|site|native|install|check|test [blood test options]\n' "$0" >&2
+  printf 'Usage: %s build|site|native|install|check|test|blood-root [blood test options]\n' "$0" >&2
   exit 1
 }
 
@@ -40,7 +40,15 @@ static_site() (
   "$OUT/landing"
 )
 
-case "${1:-}" in build | site | native | install | check | test) ;; *) usage ;; esac
+case "${1:-}" in
+  blood-root)
+    engine_mise install --quiet github:anomalyco/blood
+    engine_mise where github:anomalyco/blood
+    exit
+    ;;
+  build | site | native | install | check | test) ;;
+  *) usage ;;
+esac
 
 STAMP_FILE="$CACHE/toolchain.stamp"
 LOCK_HASH="$(cksum "$ENGINE/toolchain/mise.toml" "$ENGINE/toolchain/mise.lock" | tr '\n' ' ')"
