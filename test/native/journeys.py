@@ -67,6 +67,42 @@ def check_copy(page, button, text, success):
     assert clipboard(page) == text
 
 
+def delayed_copy(page, first, second):
+    page.evaluate("""() => {
+        window.writes = [];
+        navigator.clipboard.writeText = text => new Promise((resolve, reject) => {
+            writes.push({text, resolve, reject});
+        });
+    }""")
+    first.click()
+    second.click()
+    assert page.evaluate("writes.map(w => w.text)") == [
+        page.locator(f"#proposal-{i}").text_content() for i in range(2)
+    ]
+    page.evaluate("writes[1].resolve()")
+    expect(page.get_by_role("status")).to_have_text("Proposal copied")
+    page.evaluate("""() => {
+        writes[0].reject(new Error("delayed denial"));
+        delete navigator.clipboard.writeText;
+        delete window.writes;
+    }""")
+    expect(page.get_by_role("status")).to_have_text("Proposal copied")
+    expect(page.locator("textarea[readonly]:visible")).to_have_count(0)
+
+
+def check_santiago(option):
+    for kind, style in {
+        "day": dict(month="short", day="numeric", weekday="short"),
+        "clock": dict(timeStyle="short"),
+        "both": dict(dateStyle="medium", timeStyle="short"),
+    }.items():
+        time = option.locator(f"time[data-format={kind}]").first
+        expected = time.evaluate("""(el, style) => new Intl.DateTimeFormat(undefined, {
+            timeZone: "America/Santiago", ...style
+        }).format(new Date(el.dateTime))""", style)
+        assert time.text_content() == expected, (kind, time.text_content(), expected)
+
+
 def edit_policy(page, name, next_action):
     weight = page.get_by_role("spinbutton", name="Weight for " + name, exact=True)
     weight.press("Control+a")
@@ -134,11 +170,11 @@ def static(page):
     page.locator("[data-action=rule]").nth(2).select_option("start")
     expect(page.locator("[data-action=weight]").first).to_have_value("7")
     for i in [0, 1]:
-        page.locator("[data-action=required]").nth(i).uncheck()
+        page.get_by_role("checkbox", name="Required ").nth(i).uncheck()
     expect(summary).to_contain_text("at least one required")
-    page.locator("[data-action=required]").first.check()
+    page.get_by_role("checkbox", name="Required ").first.check()
     expect(summary).to_contain_text("coverage")
-    for asset in ["wasm.generated.js", "bridge.js", "blood-dom.min.js"]:
+    for asset in ["wasm.generated.js", "bridge.js", "blood-core.min.js", "blood-host.min.js"]:
         blocked.add("/assets/" + asset)
         with page.expect_event("requestfailed", predicate=lambda r: r.url.endswith(asset)):
             page.reload()
@@ -198,6 +234,7 @@ def editor(page, origin):
     for i in [0, 1]:
         options.nth(i).locator("summary").press("Enter")
     expect(options.first.locator(".option-meta")).to_contain_text("Weight 39 of 39")
+    check_santiago(options.first)
     text = page.locator("#proposal-0").text_content()
     assert text.startswith("Simulated proposal") and "2030-01-07T" not in text
     assert "2030" in text and "(America/Santiago)\nAttendance " in text
@@ -209,6 +246,7 @@ def editor(page, origin):
     action("copy", 1).press("Enter")
     assert clipboard(page) == second
     expect(page.locator(".option[open]")).to_have_count(2)
+    delayed_copy(page, action("copy"), action("copy", 1))
     ime = page.context.new_cdp_session(page)
     action("filter").focus()
     ime.send("Input.imeSetComposition", dict(text="Person 2", selectionStart=8, selectionEnd=8))
@@ -268,8 +306,12 @@ def editor(page, origin):
     page.get_by_text("All optional", exact=True).click()
     expect(options).to_have_count(0)
     action("filter").fill("")
-    expect(page.locator("[data-action=required]:checked")).to_have_count(0)
-    action("required").check()
+    expect(rows.get_by_role("checkbox", checked=True)).to_have_count(0)
+    required = rows.first.get_by_role("checkbox")
+    required.check()
+    page.get_by_text("All optional", exact=True).click()
+    expect(required).not_to_be_checked()
+    required.check()
     action("rule").select_option("percentage")
     action("amount").fill("75")
     if not action("start").is_visible():

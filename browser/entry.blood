@@ -12,42 +12,20 @@ pub fn site(request: [u8], mut response: [u8]) -> u64 {
 
 pub fn root() -> u64 { 0 }
 
-@export("bw_open")
-pub fn open(bytes: [u8]) -> u64 {
-    std.hot.box_new(web.IslandHost.new<finder.Session, u32>(finder.session(std.text.from_utf8_lossy(bytes) == "site")))
+fn mount(mut s: finder.Session, _env: web.Env, mut c: web.Cmds<finder.Message>) {
+    provide { Web } { finder.start_island(mut s, mut c) }
 }
 
-@export("bw_close")
-pub fn close(handle: u64) -> u32 {
-    if std.hot.try_box_drop<web.IslandHost<finder.Session, u32>>(handle) { 1u32 } else { 0u32 }
+fn dispatch(mut s: finder.Session, move msg: finder.Message, mut c: web.Cmds<finder.Message>) {
+    provide { Web } { finder.update_island(mut s, move msg, mut c) }
 }
 
-fn run(handle: u64, slot: Option<u32>, event: Option<web.HostEvent>, value: str, mut out: [u8]) -> u32 {
-    let .Some(h) = std.hot.try_box_take<web.IslandHost<finder.Session, u32>>(handle) else { return 0 }
-    let n = provide { Web } { finder.island_dispatch(mut h, slot, event, value, mut out) }
-    let _ = std.hot.try_box_put<web.IslandHost<finder.Session, u32>>(handle, move h)
-    n
+fn apps(mut m: web.Mounts) {
+    m.mount_prod(web.App.from("site", { move _p: () => finder.Session { landing: true } }, finder.draw_island, dispatch).on_mount(mount).listen(finder.listen))
+    m.mount_prod(web.App.from("editor", { move _p: () => finder.Session { landing: false } }, finder.draw_island, dispatch).on_mount(mount).listen(finder.listen))
 }
 
-@export("bw_mount")
-pub fn mount(handle: u64, mut out: [u8]) -> u32 {
-    run(handle, .None, .None, "", mut out)
-}
-
-@export("bw_event")
-pub fn event(handle: u64, slot: u32, bytes: [u8], mut out: [u8]) -> u32 {
-    run(handle, .Some(slot), .None, std.text.from_utf8_lossy(bytes), mut out)
-}
-
-@export("bw_notify")
-pub fn notify(handle: u64, kind: u32, id: u32, bytes: [u8], mut out: [u8]) -> u32 {
-    run(handle, .None, .Some(web.HostEvent.decode(kind, id, std.text.from_utf8_lossy(bytes))), "", mut out)
-}
-
-@export("bw_flush")
-pub fn flush(handle: u64, mut out: [u8]) -> u32 {
-    let .Some(h) = std.hot.try_box_take<web.IslandHost<finder.Session, u32>>(handle) else { return 0 }
-    let n = h.flush(mut out)
-    let _ = std.hot.try_box_put<web.IslandHost<finder.Session, u32>>(handle, move h)
-    n
+@export("bw_call")
+pub fn call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
+    web.host.dispatch_all_prod(apps, op, h, arg, input, mut out)
 }

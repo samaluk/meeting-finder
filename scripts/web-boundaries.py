@@ -11,12 +11,17 @@ scripts = {
     if Path(name).suffix in {".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"}
 }
 assets = Path("web/assets")
-allowed = {str(assets / name) for name in ("bridge.js", "blood-dom.min.js", "wasm.generated.js")}
+runtime = {
+    "blood-core.min.js": "2c0a00ee6a3f3695aa7b36c3e1000d75cac069d61520dba8e71e1348d3864971",
+    "blood-host.min.js": "92b47b098b684803b1031bee98939d07d0e57a6373bbe341d3253f6c35ca7356",
+    "blood-net.min.js": "fbf1ab349b114d8d9609e6c7aa94fc47b88b50791088cc6ad7bd56c23274a18a",
+}
+allowed = {str(assets / name) for name in ("bridge.js", *runtime, "wasm.generated.js")}
 if scripts != allowed:
     raise SystemExit(f"Unexpected browser source changes: {scripts ^ allowed}")
-runtime = (assets / "blood-dom.min.js").read_bytes()
-if hashlib.sha256(runtime).hexdigest() != "2850379acfa1680484da9504560597295fb59ccc5eba82e822b81c76b53ad0de":
-    raise SystemExit("Expected the unmodified blood-web runtime at 49f7dca")
+for name, digest in runtime.items():
+    if hashlib.sha256((assets / name).read_bytes()).hexdigest() != digest:
+        raise SystemExit(f"Expected unmodified {name} from blood-web at 6c5bf35")
 bridge = (assets / "bridge.js").read_text()
-if len(bridge.splitlines()) > 76 or "fetch(" in bridge or "innerHTML" in bridge:
+if len(bridge.splitlines()) > 59 or "fetch(" in bridge or "innerHTML" in bridge:
     raise SystemExit("Keep application behavior, HTTP and rendering in Blood")

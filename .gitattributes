@@ -1,4 +1,4 @@
 *.generated.js linguist-generated -diff
-web/assets/blood-dom.min.js linguist-vendored -diff
+web/assets/blood-*.min.js linguist-vendored -diff
 .agents/skills/blood/** linguist-vendored -text
 .agents/skills/blood/*.sig -diff

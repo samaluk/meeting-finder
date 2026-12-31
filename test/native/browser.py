@@ -15,10 +15,7 @@ bundle = (ROOT / "web/assets/wasm.generated.js").read_text()
 engine = wasmtime.Engine()
 module = wasmtime.Module(engine, base64.b64decode(bundle.split('"')[1], validate=True))
 assert not module.imports
-assert {"bw_open", "bw_mount", "bw_event", "bw_notify", "bw_flush", "bw_close"} <= {
-    export.name for export in module.exports
-}
-
+assert "bw_call" in {export.name for export in module.exports}
 
 def fixture(name):
     return json.loads((HERE / name).read_text())

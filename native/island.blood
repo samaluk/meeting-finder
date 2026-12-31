@@ -1,133 +1,223 @@
 namespace finder
 
 pub struct Session {
-    landing: bool,
+    pub landing: bool,
     model: Editor = Editor {},
-    actions: Vec<Action> = [],
+    nodes: Vec<Node> = [],
+    batches: u64 = 0,
+    generation: u64 = 0,
+    draft: Action = Action { kind: "" },
+    request: Option<web.RequestId> = .None,
 }
 
-pub fn session(landing: bool) -> Session { Session { landing } }
+pub enum Message {
+    Localized { offset: u64, values: Vec<str> }
+    Edit(Action)
+    Copy { index: u64, text: str }
+    Copied { attempt: u64, ok: bool }
+    Reply(Result<web.Response, web.NetError>)
+}
 
 fn plain(text: str) -> str {
     if !text.contains("&") { return text.clone() }
     text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
 }
 
-fn bind_field(mut s: Session, mut v: web.View<u32>, tag: str, attrs: str, draft: Action) {
-    let action = Action { kind: "" }
-    let pos = 0u64
-    let checkbox = false
-    let checked = false
-    let selected = false
-    while pos < attrs.len {
-        while pos < attrs.len && attrs.byte(pos) == ' ' { pos += 1 }
-        let start = pos
-        while pos < attrs.len && attrs.byte(pos) != '=' && attrs.byte(pos) != ' ' { pos += 1 }
-        let key = attrs[start..pos].clone()
-        let value = ""
-        if pos < attrs.len && attrs.byte(pos) == '=' {
-            pos += 2
-            let from = pos
-            while pos < attrs.len && attrs.byte(pos) != '\'' { pos += 1 }
-            value = plain(attrs[from..pos].clone())
-            pos += 1
-        }
-        match key {
-            "checked" => checked = true,
-            "selected" => selected = true,
-            "type" => checkbox = value == "checkbox",
-            "data-action" => action.kind = value.clone(),
-            "data-index" => action.index = value.parse_u64() ?? 0,
-            "value" => action.value = value.clone(),
-            "id" => v.key(value),
-            _ => {},
-        }
-        v.attr(key, value)
-    }
-    if checkbox { v.prop_bool("checked", checked) }
-    else if tag == "input" {
-        let editing = action.kind == draft.kind && action.index == draft.index
-        v.prop_str("value", if editing { draft.value } else { action.value })
-    }
-    if tag == "option" { v.prop_bool("selected", selected) }
-    if action.kind != "" {
-        let id = s.actions.len().to_u32()
-        if tag == "button" { v.on_click(id) } else { v.on_input(id) }
-        s.actions.push(move action)
-    }
+struct Node {
+    tag: str = "",
+    text: str = "",
+    id: str = "",
+    attrs: Vec<(str, str)> = [],
+    action: Action = Action { kind: "" },
+    checkbox: bool = false,
+    label: str = "",
+    active: bool = false,
+    date: Option<u64> = .None,
 }
 
-fn view(mut s: Session, markup: str, draft: Action) -> web.View<u32> {
-    let v = web.View.new<u32>()
-    s.actions.clear()
+const INTL_BATCH: u64 = 1024
+
+fn prepare(mut s: Session, markup: str, mut c: web.Cmds<Message>) {
+    s.nodes.clear()
+    s.generation += 1
+    s.batches = 0
+    let dates: Map<str, u64> = Map.new()
+    let items: Vec<web.IntlItem> = []
     let pos = 0u64
     while pos < markup.len {
         let start = pos
         while pos < markup.len && markup.byte(pos) != '<' { pos += 1 }
-        if start < pos { v.text(plain(markup[start..pos].clone())) }
+        if start < pos { s.nodes.push(Node { text: plain(markup[start..pos].clone()) }) }
         if pos == markup.len { break }
         pos += 1
         let from = pos
         while pos < markup.len && markup.byte(pos) != ' ' && markup.byte(pos) != '>' { pos += 1 }
         let tag = markup[from..pos].clone()
-        let attrs = pos
-        while pos < markup.len && markup.byte(pos) != '>' { pos += 1 }
-        if tag.starts_with("/") { v.close() }
-        else {
-            let _ = v.open(tag)
-            bind_field(mut s, mut v, tag, markup[attrs..pos].clone(), draft)
-            if tag == "input" || tag == "br" { v.close() }
+        if tag.starts_with("/") { s.nodes.push(Node { tag: "/" }); pos += 1; continue }
+        let attrs: Vec<(str, str)> = []
+        let action = Action { kind: "" }
+        let id = ""
+        let checkbox = false
+        let label = ""
+        let active = false
+        let zone = ""
+        let format = ""
+        let raw = ""
+        while pos < markup.len && markup.byte(pos) != '>' {
+            while pos < markup.len && markup.byte(pos) == ' ' { pos += 1 }
+            let name = pos
+            while pos < markup.len && markup.byte(pos) != '=' && markup.byte(pos) != ' ' && markup.byte(pos) != '>' { pos += 1 }
+            let key = markup[name..pos].clone()
+            let value = ""
+            if pos < markup.len && markup.byte(pos) == '=' {
+                pos += 2
+                let first = pos
+                while pos < markup.len && markup.byte(pos) != '\'' { pos += 1 }
+                value = plain(markup[first..pos].clone())
+                pos += 1
+            }
+            match key {
+                "data-zone" => zone = value.clone(),
+                "data-format" => format = value.clone(),
+                "datetime" => raw = value.clone(),
+                "aria-label" => label = value.clone(),
+                "checked" | "selected" => active = true,
+                "type" => checkbox = value == "checkbox",
+                "data-action" => action.kind = value.clone(),
+                "data-index" => action.index = value.parse_u64() ?? 0,
+                "value" => action.value = value.clone(),
+                "id" => id = value.clone(),
+                _ => {},
+            }
+            attrs.push((move key, move value))
         }
         pos += 1
+        let date: Option<u64> = .None
+        if tag == "time" && format != "day" && stamp(raw) is .Some(ns) {
+            let key = "$zone/$format/$raw"
+            if !dates.contains(key) {
+                dates.insert(key.clone(), items.len())
+                let options = web.DateTimeOptions {
+                    time_zone: zone.clone(), time_style: .Short,
+                    date_style: if format == "clock" { .None } else { .Medium },
+                }
+                items.push(.DateTime { epoch_ms: ns / 1000000, options })
+            }
+            date = dates.lookup(key)
+        }
+        s.nodes.push(Node { tag, id, attrs, action, checkbox, label, active, date })
     }
-    v
+    while s.batches * INTL_BATCH < items.len() {
+        let start = s.batches * INTL_BATCH
+        let end = std.num.min(items.len(), start + INTL_BATCH)
+        c.format_intl("${s.generation}/${s.batches}", items[start..end])
+        s.batches += 1
+    }
 }
 
-fn update(mut h: web.IslandHost<Session, u32>, action: Action, revision: u64, mut out: [u8]) -> u32 needs { MeetingControls } {
-    let before = h.state.model.revision
-    let page = screen(BrowserEvent { model: h.state.model.clone(), action: action.clone(), revision }, h.state.landing)
-    h.state.model = page.model.clone()
+fn draw_nodes(s: Session, mut v: web.View<Message>, mut pos: u64) {
+    while pos < s.nodes.len() && !v.route_done() {
+        let node = s.nodes[pos]
+        pos += 1
+        if node.tag == "/" { return }
+        if node.tag == "" { v.text(node.text); continue }
+        let action = node.action
+        if node.checkbox {
+            v.checkbox("", node.label, node.active) { checked =>
+                .Edit(Action { kind: action.kind.clone(), index: action.index, value: if checked { "true" } else { "false" } })
+            }
+            continue
+        }
+        if node.tag == "option" {
+            v.option(action.value, s.nodes[pos].text, node.active)
+            pos += 2
+            continue
+        }
+        v.el(node.tag, key: node.id) { v =>
+            for pair in node.attrs { v.attr(pair.0, pair.1) }
+            if node.tag == "input" {
+                let editing = action.kind == s.draft.kind && action.index == s.draft.index
+                v.value(if editing { s.draft.value } else { action.value })
+            }
+            if node.tag == "button" {
+                if action.kind != "" && action.kind != "copy" { v.on_click(.Edit(action.clone())) }
+            } else if action.kind != "" {
+                v.on(web.INPUT) { ev =>
+                    if ev.composing { return .None }
+                    .Some(.Edit(Action { kind: action.kind.clone(), index: action.index, value: ev.value.clone() }))
+                }
+            }
+            if node.tag != "input" && node.tag != "br" { draw_nodes(s, mut v, mut pos) }
+        }
+    }
+}
+
+pub fn draw_island(s: Session, mut v: web.View<Message>) {
+    let pos = 0u64
+    draw_nodes(s, mut v, mut pos)
+    v.el("textarea", id: "copy-source", hidden: true) { v =>
+        v.on(web.INPUT) { ev =>
+            let .Ok(at) = try ev.value.find("\n") else { return .None }
+            .Some(.Copy { index: ev.value[0..at].clone().parse_u64() ?? 0, text: ev.value[at + 1..].clone() })
+        }
+    }
+}
+
+pub fn listen(s: Session, mut sub: web.Subs<Message>) {
+    for i in 0..s.batches {
+        sub.intl("${s.generation}/$i") { move result => .Localized { offset: i * INTL_BATCH, values: move result.values } }
+    }
+    if s.request is .Some(id) { sub.response(id) { move reply => .Reply(move reply) } }
+    if s.model.clipboard.pending != "" {
+        let attempt = s.model.clipboard.attempt
+        sub.clipboard("$attempt") { ok => .Copied { attempt, ok } }
+    }
+}
+
+pub fn update_island(mut s: Session, move msg: Message, mut c: web.Cmds<Message>) needs { MeetingControls } {
+    let text = ""
+    let action = match move msg {
+        .Localized { offset, values } => {
+            for i in 1..s.nodes.len() {
+                if s.nodes[i - 1].date is .Some(index) && index >= offset && index - offset < values.len() {
+                    let label = values[index - offset]
+                    if !label.is_empty() { s.nodes[i].text = label.clone() }
+                }
+            }
+            return
+        },
+        .Edit(a) => move a,
+        .Copy { index, text: content } => { text = move content; Action { kind: "copy", index } },
+        .Copied { attempt, ok } => Action { kind: if ok { "copySucceeded" } else { "copyFailed" }, index: attempt },
+        .Reply(reply) => {
+            s.request = .None
+            match reply {
+                .Ok(r) if r.status >= 200 && r.status < 300 => Action { kind: "response", value: r.text() },
+                _ => Action { kind: "error" },
+            }
+        },
+    }
+    let revision = s.model.revision
+    let page = screen(BrowserEvent { model: s.model.clone(), action: action.clone(), revision }, s.landing)
+    s.model = page.model.clone()
     let e = page.effect
-    let current = page.model.revision.to_u32()
-    if before != page.model.revision { h.cmds.fetch_abort(before.to_u32()) }
-    if !h.state.landing && e.path != "" {
-        let req = web.FetchReq.new(if e.body == "" { "GET" } else { "POST" }, e.path)
-        if e.body != "" {
-            req.header("Content-Type", "application/json")
-            req.body = e.body.clone()
-        }
-        h.cmds.fetch(current, req)
+    if revision != s.model.revision && s.request is .Some(id) {
+        c.abort(id)
+        s.request = .None
     }
-    if e.copy != "" { h.cmds.port("bridge", "copy\n${page.model.clipboard.attempt}\n${e.copy}") }
-    if e.download != "" { h.cmds.port("bridge", "download\n${e.download}") }
-    if e.feedback is .Some(f) { h.cmds.port("bridge", "feedback\n${f.fallback}\n${f.message}") }
-    if page.html == "" || e.download != "" { return h.emit_cmds_only(mut out) }
-    h.cmds.port("bridge", "refresh")
-    let next = view(mut h.state, page.html, action)
-    if action.kind == "init" { return h.mount(move next, mut out) }
-    h.commit(move next, mut out)
+    if !s.landing && e.path != "" {
+        let req = if e.body == "" { web.Request.get(e.path) } else { web.Request.post(e.path, .Json(e.body.clone())) }
+        s.request = .Some(c.fetch(move req))
+    }
+    if e.copy != "" { c.clipboard_write(text, reply_key: "${s.model.clipboard.attempt}") }
+    if e.download != "" { c.download_text("meeting-finder.snapshot.json", e.download, "application/json") }
+    if e.feedback is .Some(f) { c.set_attr(.Root, "data-feedback", "${f.fallback}\n${f.message}") }
+    else if e.copy != "" || page.html != "" { c.set_attr(.Root, "data-feedback", "") }
+    if page.html == "" || e.download != "" { c.skip_draw(); return }
+    prepare(mut s, page.html, mut c)
+    s.draft = move action
 }
 
-pub fn island_dispatch(mut h: web.IslandHost<Session, u32>, slot: Option<u32>, event: Option<web.HostEvent>, payload: str, mut out: [u8]) -> u32 needs { MeetingControls } {
-    let revision = h.state.model.revision
-    let a = Action { kind: "init" }
-    if slot is .Some(id) {
-        let .Some((index, kind)) = h.binding_at(id) else { return 0 }
-        a = h.state.actions[index.to_u64()].clone()
-        if kind == web.EVENT_INPUT {
-            a.value = if a.kind == "required" || a.kind == "sourceRequired" { if payload == "1" { "true" } else { "false" } } else { payload.clone() }
-        }
-    } else if event is .Some(ev) {
-        match ev {
-            .FetchOk(id, reply) => {
-                revision = id.to_u64()
-                a.kind = if reply.status >= 200 && reply.status < 300 { "response" } else { "error" }
-                a.value = reply.body.clone()
-            },
-            .FetchErr(id, _) => { revision = id.to_u64(); a.kind = "error" },
-            .Broadcast(msg) => { a.kind = msg.topic.clone(); a.index = msg.data.parse_u64() ?? 0 },
-            _ => return 0,
-        }
-    }
-    update(mut h, a, revision, mut out)
+pub fn start_island(mut s: Session, mut c: web.Cmds<Message>) needs { MeetingControls } {
+    update_island(mut s, .Edit(Action { kind: "init" }), mut c)
 }

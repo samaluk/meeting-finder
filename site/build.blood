@@ -1,15 +1,16 @@
 namespace landing
 
 fn build() needs { std.sys.Fs } fails { std.sys.IoError } {
-    let site = web_build.Site.new("dist/site")
+    let site = web.build.Site.new("dist/site")
     site.public_dir = "site/public"
+    site.prune = false
     site.emit_cf_headers = false
     site.emit_manifest = false
     site.emit_robots = false
     site.add_raw_file("index.html", "site/index.html")?
     site.add_raw_file("site.css", "site/site.css")?
     site.add_raw_file("blood-web.LICENSE", "web/blood-web.LICENSE")?
-    for file in ["blood-dom.min.js", "bridge.js", "wasm.generated.js"] {
+    for file in ["blood-core.min.js", "blood-host.min.js", "bridge.js", "wasm.generated.js"] {
         site.add_raw_file("assets/$file", "web/assets/$file")?
     }
     let _ = site.build()?

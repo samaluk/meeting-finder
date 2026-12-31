@@ -40,10 +40,6 @@ fn group_members(group: str) -> Vec<Member> needs { Gws } fails { FinderError } 
     people
 }
 
-fn stamp(raw: str) -> Option<i64> {
-    try { std.time.parse_rfc3339(raw)?.ns }
-}
-
 fn verify_coverage(doc: std.json.Value, range: Window) fails { FinderError } {
     let low = property(doc, "timeMin")
     let high = property(doc, "timeMax")
