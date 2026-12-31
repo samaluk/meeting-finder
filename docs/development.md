@@ -7,6 +7,7 @@ Start with [the glossary](../GLOSSARY.md), [F01–F10](../SPEC.md), and [module 
 The reference platform is Linux x64 with system tzdata, Python 3.11 or later, mise, Clang and LLD. Run these commands at the repository root after reviewing and trusting the mise configuration.
 
 ```sh
+mise bootstrap --only packages,tools
 scripts/engine.sh native
 dist/meeting-finder resolve --demo test/native/requests/team.json
 dist/meeting-finder search --demo test/native/requests/fold.json
