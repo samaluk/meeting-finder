@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
 
 permissions:
   contents: read
@@ -20,8 +21,21 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
+      - name: Verify Blood upgrade reviews
+        if: github.event_name != 'push'
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          checker=scripts/blood-review.py
+          source="$BASE"
+          existing=$(git ls-tree "$BASE" -- "$checker")
+          if [[ -z "$existing" ]]; then
+            source=HEAD
+          fi
+          git show "$source:$checker" | python3 -I - "$BASE" HEAD
       - name: Set up mise
         uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
       - name: Install native build dependencies
