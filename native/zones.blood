@@ -1,5 +1,9 @@
 namespace finder
 
+fn stamp(raw: str) -> Option<i64> {
+    try { std.time.parse_rfc3339(raw)?.ns }
+}
+
 struct Zone { name: str, rules: time.TimeZone }
 
 service Zones {

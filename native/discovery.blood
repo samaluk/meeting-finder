@@ -1,9 +1,10 @@
 namespace finder
 
-const PAGES: [str; 12] = [
+const PAGES: [str; 14] = [
     "/", "/schema.json", "/openapi.json", "/docs", "/llms.txt", "/.well-known/api-catalog",
     "/.well-known/agent-skills/index.json", "/.well-known/agent-skills/meeting-finder.md",
-    "/assets/style.css", "/assets/blood-dom.min.js", "/assets/wasm.generated.js", "/assets/bridge.js",
+    "/assets/style.css", "/assets/blood-core.min.js", "/assets/wasm.generated.js", "/assets/bridge.js",
+    "/assets/blood-host.min.js", "/assets/blood-net.min.js",
 ]
 
 fn document(body: str, mime: str) -> http.Response {
@@ -34,6 +35,8 @@ fn discovery(req: http.Request) -> http.Response {
         19 => document(EDITOR_JS, script),
         20 => document(BROWSER_MODULE, script),
         21 => document(EDITOR_ENTRY, script),
+        22 => document(HOST_JS, script),
+        23 => document(NET_JS, script),
         _ => reject(404, "Route not found"),
     }
 }
