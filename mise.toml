@@ -17,3 +17,11 @@ run = "hk install --mise --force-local"
 [tasks.scan-secrets]
 description = "Scan tracked and publishable files for secrets"
 run = "sh .github/scripts/scan-secrets.sh"
+
+[bootstrap.packages]
+"apt:clang" = { version = "latest", os = "linux" }
+"apt:lld" = { version = "latest", os = "linux" }
+"apt:libc6-dev" = { version = "latest", os = "linux" }
+"apt:git" = { version = "latest", os = "linux" }
+"apt:python3" = { version = "latest", os = "linux" }
+"apt:tzdata" = { version = "latest", os = "linux" }

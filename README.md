@@ -6,9 +6,11 @@ Meeting Finder runs as one native Blood executable. It contains the CLI, loopbac
 
 ## Start locally
 
-From a source checkout on Linux, install mise, Python 3, Clang, LLD and system tzdata. The build script uses the pinned Blood toolchain. Building and running the application requires neither Node nor Bun.
+On Debian or Ubuntu, install mise and review [the native dependencies](mise.toml). The build script uses the pinned Blood toolchain. Building and running the application requires neither Node nor Bun.
 
 ```sh
+mise trust
+mise bootstrap --only packages,tools
 scripts/engine.sh install
 export PATH="$HOME/.local/bin:$PATH"
 meeting-finder resolve --demo test/native/requests/team.json

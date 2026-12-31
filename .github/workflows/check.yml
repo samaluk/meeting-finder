@@ -22,12 +22,10 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Install native build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang lld
       - name: Set up mise
         uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - name: Install native build dependencies
+        run: mise bootstrap --only packages --update --yes
       - name: Cache the search engine toolchain and test packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
