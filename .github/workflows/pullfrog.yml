@@ -15,7 +15,51 @@ permissions:
   contents: read
 
 jobs:
+  blood-skill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Identify the PR for an automatic review
+        id: review
+        run: |
+          jq -r '
+            .inputs.prompt | fromjson? | objects | select(.["~pullfrog"] == true)
+            | .event | select(.is_pr)
+            | select(.trigger | IN("pull_request_opened", "pull_request_ready_for_review",
+                                    "pull_request_review_requested", "pull_request_synchronize"))
+            | .issue_number | numbers | "number=\(.)"
+          ' "$GITHUB_EVENT_PATH" >> "$GITHUB_OUTPUT"
+      - name: Check out the trusted checker
+        if: steps.review.outputs.number
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Set up mise
+        if: steps.review.outputs.number
+        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c
+        with:
+          install: false
+          cache: false
+      - name: Read the PR skill and compiler pin
+        if: steps.review.outputs.number
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: refs/pull/${{ steps.review.outputs.number }}/head
+          path: candidate
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.agents/skills/blood/
+            /.agents/skills/blood.LICENSE
+            /.claude/skills/blood
+            /src/search/engine/toolchain/mise.toml
+      - name: Verify the PR against the Blood release
+        if: steps.review.outputs.number
+        run: python3 -I scripts/blood-skill.py --review candidate
+
   pullfrog:
+    needs: blood-skill
     runs-on: ubuntu-latest
     timeout-minutes: 70
     permissions:
