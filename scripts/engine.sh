@@ -81,7 +81,7 @@ case "$1" in
     ;;
   build | native | install)
     mkdir -p "$ROOT/dist"
-    compile native finder.main "$ROOT/dist/meeting-finder"
+    compile cli cli.main "$ROOT/dist/meeting-finder"
     if [[ "$1" == install ]]; then
       destination="${PREFIX:-$HOME/.local}/bin"
       mkdir -p "$destination"
@@ -91,10 +91,11 @@ case "$1" in
     ;;
   check)
     (cd "$ROOT/native" && "$BLOOD" check && "$BLOOD" lint)
+    (cd "$ROOT/cli" && "$BLOOD" check && "$BLOOD" lint)
     "$BLOOD" check
     "$BLOOD" lint
     "$BLOOD" test --engine vm
-    compile native finder.main "$OUT/meeting-finder"
+    compile cli cli.main "$OUT/meeting-finder"
     python3 "$ROOT/test/native/parity.py" "$OUT/meeting-finder"
     python3 "$ROOT/test/native/http_contract.py" "$OUT/meeting-finder"
     python3 "$ROOT/test/native/gws_contract.py" "$OUT/meeting-finder"
