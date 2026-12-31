@@ -18,6 +18,9 @@ jobs:
   blood-skill:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      number: ${{ steps.review.outputs.number }}
+      verified-sha: ${{ steps.candidate.outputs.commit }}
     steps:
       - name: Identify the PR for an automatic review
         id: review
@@ -42,6 +45,7 @@ jobs:
           install: false
           cache: false
       - name: Read the PR skill and compiler pin
+        id: candidate
         if: steps.review.outputs.number
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -73,6 +77,28 @@ jobs:
           persist-credentials: false
       - name: Set up mise
         uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c
+      - name: Restrict Pullfrog's PR fetch to the verified commit
+        if: needs.blood-skill.outputs.number
+        env:
+          PR_NUMBER: ${{ needs.blood-skill.outputs.number }}
+          VERIFIED_SHA: ${{ needs.blood-skill.outputs.verified-sha }}
+        run: |
+          test -n "$VERIFIED_SHA"
+          mkdir -p .git/hooks
+          printf 'refs/heads/pr-%s %s\n' "$PR_NUMBER" "$VERIFIED_SHA" > .git/hooks/verified-pr
+          cat > .git/hooks/reference-transaction <<'HOOK'
+          #!/bin/sh
+          set -eu
+          [ "$1" = prepared ] || exit 0
+          read -r branch verified < .git/hooks/verified-pr
+          while read -r _old new ref; do
+            if [ "$ref" = "$branch" ] && [ "$new" != "$verified" ]; then
+              echo "PR moved after Blood skill verification. Review the new push in its own run." >&2
+              exit 1
+            fi
+          done
+          HOOK
+          chmod +x .git/hooks/reference-transaction
       - name: Run agent
         uses: pullfrog/pullfrog@44b58efe7fe431053c58aafa05e51e190f969685
         with:
