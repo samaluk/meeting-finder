@@ -1,6 +1,5 @@
 Package {
     name: "finder"
-    entry: "finder.main"
     caps: [.Env, .Stdio, .Fs, .Clock, .Process, .Net, .Random, .Scheduler]
     deps: [
         Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "49f7dca595840836a4edbdd2894113de9f5e3cd0", path: "pkg/web" } }

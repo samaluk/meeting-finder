@@ -74,7 +74,7 @@ fn run_request(operation: str, opts: Arguments, mode: str) -> str
     std.json.encode<Resolution>(Resolution { mode: mode.clone(), audience })
 }
 
-pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } {
+pub fn run_cli() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Signals } {
     let status: u8 = 0
     let started = std.sys.Clock.now()
     let enabled = false

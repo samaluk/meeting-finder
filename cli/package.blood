@@ -1,0 +1,8 @@
+Package {
+    name: "cli"
+    entry: "cli.main"
+    caps: [.Env, .Stdio, .Fs, .Clock, .Process, .Net, .Random, .Scheduler]
+    deps: [
+        Dep { name: "finder", source: .Path { path: "../native" }, caps: [.Env, .Stdio, .Fs, .Clock, .Process, .Net, .Random, .Scheduler] }
+    ]
+}
