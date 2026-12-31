@@ -24,9 +24,6 @@ local stagedChecks = new Mapping {
 }
 
 local fullChecks = new Mapping {
-  ["blood-review"] {
-    check = "python3 -I test/blood_review.py"
-  }
   ["blood-skill"] {
     check = skillCheck
   }

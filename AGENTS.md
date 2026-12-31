@@ -14,4 +14,6 @@ The first test seams are `resolve`, `search`, and one CLI process contract. Test
 
 Before handing off a change, run the checks relevant to it; for a baseline change use `hk check --all`. Keep changes focused, document material design decisions, and do not claim a public release, deployment, or remote issue exists unless it does.
 
-For Blood pin changes, commit the proposed pins and generate a fresh review with `python3 scripts/blood-review.py origin/main --template` under `docs/blood-upgrades/` as JSON. Pullfrog should check every linked range and migration against upstream, challenge unsupported claims about local features, removable workarounds and proof, and verify deferred work has an open local issue. On bot PRs missing a review, request changes with the exact missing evidence and regeneration command. When asked to fix one, investigate and test before filling the review.
+For every Blood dependency upgrade, including bot PRs and Git pins, research upstream changes since the old pin, including skipped releases. Check for relevant improvements and obsolete workarounds, make necessary adaptations and verify the result.
+
+Pullfrog should normally accept a brief acknowledgment in the PR description that the agent completed this work, including a justified conclusion that no adaptation was needed. If the acknowledgment is missing or the diff contradicts it, withhold approval and identify the specific gaps.
