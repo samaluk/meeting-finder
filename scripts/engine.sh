@@ -30,14 +30,6 @@ browser() (
 
 compile() (
   cd "$ROOT/$1"
-  if [[ -z "${BLOOD_CC:-}" ]] && ! clang --version >/dev/null 2>&1 && [[ "$(uname)" == Linux ]]; then
-    host_clang="$(mise where conda:clang@23.1.7)/bin/clang"
-    lld="$(mise where conda:lld@23.1.7)"
-    export PATH="$lld/bin:$PATH"
-    printf '#!/bin/sh\nexec "%s" --no-default-config --sysroot=/ "$@"\n' "$host_clang" >"$OUT/clang"
-    chmod +x "$OUT/clang"
-    export BLOOD_CC="$OUT/clang"
-  fi
   "$BLOOD" build "$2" -o "$3"
 )
 
