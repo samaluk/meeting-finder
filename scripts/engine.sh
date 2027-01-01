@@ -102,7 +102,16 @@ case "$1" in
     (cd "$ROOT/browser" && "$BLOOD" check && "$BLOOD" lint)
     (cd "$ROOT/site" && "$BLOOD" check && "$BLOOD" lint)
     static_site
-    (cd "$ROOT" && scripts/static.sh "$OUT/vercel" && diff -r dist/site "$OUT/vercel")
+    (
+      cd "$ROOT"
+      scripts/static.sh "$OUT/vercel"
+      diff -r dist/site "$OUT/vercel"
+      touch "$OUT/vercel/assets/blood-net.min.js"
+      if scripts/static.sh "$OUT/vercel" 2>/dev/null; then
+        echo "Static build accepted a stale editor asset" >&2
+        exit 1
+      fi
+    )
     "$ROOT/scripts/browser-check.sh" "$OUT/meeting-finder"
     browser
     cmp "$OUT/wasm.generated.js" "$ROOT/web/assets/wasm.generated.js" || {
