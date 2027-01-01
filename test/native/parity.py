@@ -109,6 +109,11 @@ class DemoContract(unittest.TestCase):
             self.assertEqual(sources["mode"], "demo")
             self.assertEqual(sources["sources"][0]["id"], name)
 
+    def test_competing_configs(self):
+        for args in (("-", "--config", "-"), ("--config", "-", "--config", "-"), ("--config=-", "-")):
+            err = self.execute("resolve", "--demo", *args, data=b'{"participants":[{"id":"a"}]}', status=1)
+            self.assertEqual(err["code"], "invalid_input")
+
     def test_flags(self):
         result = self.execute(
             "resolve", "--demo", "-", "--optional-person", "Ada",

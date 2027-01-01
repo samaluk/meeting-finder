@@ -34,8 +34,10 @@ fn arguments(args: Vec<str>) -> Arguments fails { FinderError } {
             i += 1
         }
         if value == "" { fail invalid("Missing value for $key", "Run meeting-finder --help") }
-        if key == "--config" { parsed.path = value }
-        else { parsed.flags.push(Flag { key, value }) }
+        if key == "--config" {
+            if parsed.path != "" { fail invalid("Multiple configuration inputs", "Use one file or stdin") }
+            parsed.path = value
+        } else { parsed.flags.push(Flag { key, value }) }
     }
     parsed
 }
@@ -46,8 +48,9 @@ fn initial(demo: bool) -> Request needs { std.sys.Clock, Zones } fails { FinderE
         start_date: .Some(std.time.format_date(std.time.civil_from_days(day))),
         end_date: .Some(std.time.format_date(std.time.civil_from_days(day + 6))),
         time_zone: .Some(HOME_ZONE.clone()), duration_minutes: .Some(60),
-        step_minutes: .Some(15), buffer_minutes: .Some(10), min_attendance: .Some(1), max_results: .Some(12),
+        buffer_minutes: .Some(10),
     }
+    r.apply_search_defaults()
     if demo {
         example_sources(mut r)
     } else {

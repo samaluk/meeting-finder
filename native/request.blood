@@ -238,6 +238,13 @@ fn has_null(value: std.json.Value) -> bool {
     }
 }
 
+fn Request.apply_search_defaults(mut r: Request) {
+    r.step_minutes = .Some(r.step_minutes.unwrap_or(15))
+    r.buffer_minutes = .Some(r.buffer_minutes.unwrap_or(0))
+    r.min_attendance = .Some(r.min_attendance.unwrap_or(1))
+    r.max_results = .Some(r.max_results.unwrap_or(12))
+}
+
 fn validate_request(raw: Request, searching: bool) -> Request needs { Zones } fails { FinderError } {
     let r = raw.clone()
     if r.group_aliases is .Some(value) { r.group_aliases = .Some(aliases(value)?) }
@@ -252,10 +259,7 @@ fn validate_request(raw: Request, searching: bool) -> Request needs { Zones } fa
     if searching {
         if r.time_zone.is_none() { issue(mut errors, [], "timeZone", "Required for search") }
         if r.duration_minutes.is_none() { issue(mut errors, [], "durationMinutes", "Required for search") }
-        r.step_minutes = .Some(r.step_minutes.unwrap_or(15))
-        r.buffer_minutes = .Some(r.buffer_minutes.unwrap_or(0))
-        r.min_attendance = .Some(r.min_attendance.unwrap_or(1))
-        r.max_results = .Some(r.max_results.unwrap_or(12))
+        r.apply_search_defaults()
     }
     let duration = r.duration_minutes.unwrap_or(60)
     let step = r.step_minutes.unwrap_or(15)

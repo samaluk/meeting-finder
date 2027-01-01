@@ -27,11 +27,10 @@ struct DirectoryResponse { mode: str, sources: Vec<Listing> }
 
 fn query_value(req: http.Request, key: str) -> Option<str> fails { FinderError } {
     let query = try { std.bytes.to_str(req.query())? } catch { _ => fail invalid_request() }
-    for item in query.split("&") {
-        let parts = item.split("=")
-        if parts.len() == 2 && parts[0] == key { return .Some(parts[1].clone()) }
+    try { .Some(std.url.query_param(query, key)?) } catch {
+        NotFound { .. } => .None,
+        std.Malformed { .. } => fail invalid("Malformed query string", "Use valid URL encoding"),
     }
-    .None
 }
 
 fn dispatch(req: http.Request, prepared: Option<Request>, fallback: str) -> http.Response

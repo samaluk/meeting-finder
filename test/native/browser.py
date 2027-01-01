@@ -147,8 +147,13 @@ assert len(editor.model["rules"]["sources"]) == 2
 assert not send("search")["effect"]["path"]
 send("snapshot", json.dumps(team))
 assert "Include participants and no sources" in send("import")["html"]
+send("step", "30")
+send("minimum", "2")
+send("buffer", "25")
 send("snapshot", json.dumps(fixture("requests/blocked.json")))
 respond(send("import"))
+imported = download()
+assert [imported[k] for k in ("stepMinutes", "minAttendance", "bufferMinutes", "maxResults")] == [15, 1, 0, 2]
 blocked = respond(send("search"))["html"]
 assert "Blocked alternatives" in blocked and "Copy proposal" not in blocked and "id='proposal-" not in blocked
 assert not send("copy")["effect"]["copy"]
