@@ -32,18 +32,14 @@ fn wall(zone: Zone, day: i64, seconds: i64) -> i64 {
     local - offset.to_i64()
 }
 
-fn floor_day(seconds: i64) -> i64 {
-    if seconds >= 0 { seconds / DAY } else { (seconds + 1) / DAY - 1 }
-}
-
 fn local_day(zone: Zone, instant: i64) -> i64 {
-    floor_day(instant + zone.rules.offset_at(instant).offset_secs.to_i64())
+    (instant + zone.rules.offset_at(instant).offset_secs.to_i64()).div_floor(DAY)
 }
 
 fn digits(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
 
 fn iso(seconds: i64) -> str {
-    let day = floor_day(seconds)
+    let day = seconds.div_floor(DAY)
     let clock = seconds - day * DAY
     let date = std.time.format_date(std.time.civil_from_days(day))
     "${date}T${digits(clock / 3600)}:${digits(clock / 60 % 60)}:${digits(clock % 60)}"
@@ -96,7 +92,7 @@ fn local_days(zone: Zone, hours: Hours, window: Window) -> Vec<meetings.Day> fai
     let end = clock_seconds(hours.end)?
     for i in 0..(last - first + 1).to_u64() {
         let day = first + i.to_i64()
-        let weekday = ((day + 3) % 7 + 7) % 7 + 1
+        let weekday = (day + 3).rem_floor(7) + 1
         let anchor = (wall(zone, day, 0) - window.start) * SECOND
         let shift: Option<meetings.Interval> = .None
         let pause: Option<meetings.Interval> = .None

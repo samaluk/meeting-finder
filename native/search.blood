@@ -74,11 +74,12 @@ fn search(a: Audience) -> SearchResult
     }
     let buffer = r.buffer_minutes.unwrap_or(0)
     let calendars = snapshot(ids, window, buffer * 60)?
-    let now = std.time.wall_ns() / 1000000 * 1000000
+    let now = std.time.wall_ns()
+    let seconds = now.div_floor(SECOND)
     let length = (window.end - window.start) * SECOND
-    let elapsed = if now / SECOND < window.start { 0 }
-        else if now / SECOND >= window.end { length }
-        else { now - window.start * SECOND }
+    let elapsed = if seconds < window.start { 0 }
+        else if seconds >= window.end { length }
+        else { (seconds - window.start) * SECOND + now.rem_floor(SECOND) }
     let participants: Vec<meetings.Participant> = []
     let zones: Vec<Zone> = []
     for i in 0..a.total {

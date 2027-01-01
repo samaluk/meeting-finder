@@ -1,0 +1,31 @@
+namespace finder
+
+test "search excludes a grid start even one nanosecond in the past" {
+    let day = day_number(EXAMPLE_DATE)? * DAY
+    let people = examples(day)
+    provide { UtcZones, std.sys.Clock.Test, DemoDirectory, ExampleCalendar(people) } {
+        let audience = resolve(validate_request(scenario("optional", people), true)?)?
+        std.sys.Clock.Test.advance(std.time.seconds(day + 13 * 3600))
+        assert search(audience)?.candidates[0].interval.start == "2030-01-07T13:00:00Z"
+        std.sys.Clock.Test.advance(std.time.nanos(1))
+        assert search(audience)?.candidates[0].interval.start == "2030-01-07T13:15:00Z"
+    }
+}
+
+priv layer EpochGws: Gws {
+    fn read(_op: Read, _params: str, _body: str) -> std.json.Value fails { FinderError } {
+        let raw = r#"{
+            "timeMin":"1969-12-31T23:59:00Z","timeMax":"1970-01-01T00:00:00Z",
+            "calendars":{"room":{"busy":[{"start":"1969-12-31T23:59:59.5Z","end":"1970-01-01T00:00:00Z"}]}}
+        }"#
+        std.json.decode<std.json.Value>(raw) ?? fail bad_response("Invalid fixture")
+    }
+}
+
+test "calendar evidence retains the last half second before the Unix epoch" {
+    provide { EpochGws, GoogleCalendar } {
+        let result = snapshot(["room"], Window { start: -60, end: 0 }, 0)?
+        assert result.errors.is_empty()
+        assert result.blocks[0] == [meetings.Interval { start: MINUTE - SECOND / 2, end: MINUTE }]
+    }
+}

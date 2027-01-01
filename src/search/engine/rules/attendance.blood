@@ -78,49 +78,12 @@ pub fn blocked_time(p: Participant, calendars: Vec<Vec<Interval>>, buffer: i64) 
 pub fn free_time(p: Participant, blocks: Vec<Interval>) -> Vec<Interval> {
     let free: Vec<Interval> = []
     if p.unknown { return free }
-    let block_idx: u64 = 0
+    let next: u64 = 0
     for day in p.days {
         let .Some(hours) = day.shift else { continue }
-        if hours.length() <= 0 { continue }
-        let has_pause = if day.pause is .Some(pause) { pause.length() > 0 && hours.overlaps(pause) } else { false }
-        if has_pause {
-            if day.pause is .Some(pause) {
-                let before = Interval { start: hours.start, end: std.num.max(hours.start, pause.start) }
-                let after = Interval { start: std.num.min(hours.end, pause.end), end: hours.end }
-                if before.length() > 0 {
-                    while block_idx < blocks.len() && blocks[block_idx].end <= before.start { block_idx += 1 }
-                    let from = before.start
-                    let j = block_idx
-                    while j < blocks.len() && blocks[j].start < before.end {
-                        if blocks[j].start > from { free.push(Interval { start: from, end: blocks[j].start }) }
-                        from = blocks[j].end
-                        j += 1
-                    }
-                    if from < before.end { free.push(Interval { start: from, end: before.end }) }
-                }
-                if after.length() > 0 {
-                    while block_idx < blocks.len() && blocks[block_idx].end <= after.start { block_idx += 1 }
-                    let from = after.start
-                    let j = block_idx
-                    while j < blocks.len() && blocks[j].start < after.end {
-                        if blocks[j].start > from { free.push(Interval { start: from, end: blocks[j].start }) }
-                        from = blocks[j].end
-                        j += 1
-                    }
-                    if from < after.end { free.push(Interval { start: from, end: after.end }) }
-                }
-            }
-        } else {
-            while block_idx < blocks.len() && blocks[block_idx].end <= hours.start { block_idx += 1 }
-            let from = hours.start
-            let j = block_idx
-            while j < blocks.len() && blocks[j].start < hours.end {
-                if blocks[j].start > from { free.push(Interval { start: from, end: blocks[j].start }) }
-                from = blocks[j].end
-                j += 1
-            }
-            if from < hours.end { free.push(Interval { start: from, end: hours.end }) }
-        }
+        let (before, after) = day.working(hours)
+        push_free(mut free, blocks, before, mut next)
+        push_free(mut free, blocks, after, mut next)
     }
     free
 }
@@ -147,9 +110,11 @@ priv fn Day.pauses(day: Day, meeting: Interval) -> bool {
     shift.length() > 0 && pause.length() > 0 && shift.overlaps(pause)
 }
 
-priv fn push_free(mut portions: Vec<Interval>, blocks: Vec<Interval>, open: Interval) {
+priv fn push_free(mut portions: Vec<Interval>, blocks: Vec<Interval>, open: Interval, mut next: u64) {
+    if open.start >= open.end { return }
+    while next < blocks.len() && blocks[next].end <= open.start { next += 1 }
     let from = open.start
-    for i in blocks.view_of().partition_point({ b => b.end <= open.start })..blocks.len() {
+    for i in next..blocks.len() {
         if blocks[i].start >= open.end { break }
         if blocks[i].start > from { portions.push(Interval { start: from, end: blocks[i].start }) }
         from = blocks[i].end
@@ -197,6 +162,8 @@ priv fn attended(rule: Rule, meeting: Interval, portions: Vec<Interval>, longest
 pub fn observe(p: Participant, blocks: Vec<Interval>, meeting: Interval, mut portions: Vec<Interval>) -> Observation {
     portions.clear()
     let today = p.days.view_of().partition_point({ d => d.start <= meeting.start }) - 1
+    let next = blocks.view_of().partition_point({ b => b.end <= meeting.start })
+    let is_busy = next < blocks.len() && blocks[next].start < meeting.end
     let working: i64 = 0
     let pauses = false
     for i in today..p.days.len() {
@@ -205,8 +172,8 @@ pub fn observe(p: Participant, blocks: Vec<Interval>, meeting: Interval, mut por
         working += before.length() + after.length()
         if p.days[i].pauses(meeting) { pauses = true }
         if !p.unknown {
-            push_free(mut portions, blocks, before)
-            push_free(mut portions, blocks, after)
+            push_free(mut portions, blocks, before, mut next)
+            push_free(mut portions, blocks, after, mut next)
         }
     }
     let available: i64 = 0
@@ -220,8 +187,6 @@ pub fn observe(p: Participant, blocks: Vec<Interval>, meeting: Interval, mut por
         else if p.days[today].shift.is_none() { .Some(.DayOff) }
         else if pauses { .Some(.Pause) }
         else { .Some(.Hours) }
-    let next = blocks.view_of().partition_point({ b => b.end <= meeting.start })
-    let is_busy = next < blocks.len() && blocks[next].start < meeting.end
     Observation {
         state: if reason.is_some() { .OutsideHours } else if is_busy { .Busy } else if p.unknown { .Unknown } else { .Free },
         reason,

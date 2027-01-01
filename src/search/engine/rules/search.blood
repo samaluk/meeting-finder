@@ -118,9 +118,9 @@ pub fn search(s: Search) -> Findings requires s.step > 0 && s.duration > 0 {
     let first_start = first_k.to_i64() * s.step
     let last_start = (num_slots - 1).to_i64() * s.step
     let blocked = [blocked_time(p, s.calendars, s.buffer) for p in s.participants]
-    let diff_weight: Vec<i64> = [0 for _ in 0..(active + 1)]
-    let diff_count: Vec<i64> = [0 for _ in 0..(active + 1)]
-    let diff_conflicts: Vec<i64> = [0 for _ in 0..(active + 1)]
+    let diff_weight: Vec<i64> = Vec.filled(active + 1, 0)
+    let diff_count: Vec<i64> = Vec.filled(active + 1, 0)
+    let diff_conflicts: Vec<i64> = Vec.filled(active + 1, 0)
     let total_required: i64 = 0
     for i in 0..s.participants.len() {
         let p = s.participants[i]
