@@ -217,6 +217,13 @@ def editor(page, origin):
     expect(options).to_have_count(0)
     pending = []
     search_url = origin + "/api/v1/search"
+    action("duration").fill("4")
+    with page.expect_response(search_url) as invalid:
+        action("search").click()
+    assert invalid.value.status == 400
+    expect(page.get_by_role("alert")).to_contain_text("durationMinutes — Use 5 to 480 minutes")
+    action("duration").fill("60")
+    expect(page.get_by_role("alert")).to_have_count(0)
     page.route(search_url, lambda route: pending.append(route), times=1)
     with page.expect_request(search_url):
         action("search").click()
@@ -384,6 +391,8 @@ def run():
                             lambda message: (
                                 errors.append(message.text)
                                 if message.type == "error" and "ERR_BLOCKED_BY_CLIENT" not in message.text
+                                and not (message.location["url"] == origin + "/api/v1/search"
+                                         and "Failed to load resource" in message.text and "400" in message.text)
                                 else None
                             ),
                         )

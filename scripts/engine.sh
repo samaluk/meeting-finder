@@ -94,7 +94,7 @@ case "$1" in
     (cd "$ROOT/cli" && "$BLOOD" check && "$BLOOD" lint)
     "$BLOOD" check
     "$BLOOD" lint
-    "$BLOOD" test --engine vm
+    BLOOD_TEST_VM=1 "$BLOOD" test
     compile cli cli.main "$OUT/meeting-finder"
     python3 "$ROOT/test/native/parity.py" "$OUT/meeting-finder"
     python3 "$ROOT/test/native/http_contract.py" "$OUT/meeting-finder"
@@ -102,7 +102,16 @@ case "$1" in
     (cd "$ROOT/browser" && "$BLOOD" check && "$BLOOD" lint)
     (cd "$ROOT/site" && "$BLOOD" check && "$BLOOD" lint)
     static_site
-    (cd "$ROOT" && scripts/static.sh "$OUT/vercel" && diff -r dist/site "$OUT/vercel")
+    (
+      cd "$ROOT"
+      scripts/static.sh "$OUT/vercel"
+      diff -r dist/site "$OUT/vercel"
+      touch "$OUT/vercel/assets/blood-net.min.js"
+      if scripts/static.sh "$OUT/vercel" 2>/dev/null; then
+        echo "Static build accepted a stale editor asset" >&2
+        exit 1
+      fi
+    )
     "$ROOT/scripts/browser-check.sh" "$OUT/meeting-finder"
     browser
     cmp "$OUT/wasm.generated.js" "$ROOT/web/assets/wasm.generated.js" || {
@@ -110,5 +119,5 @@ case "$1" in
       exit 1
     }
     ;;
-  test) "$BLOOD" test --engine vm "${@:2}" ;;
+  test) BLOOD_TEST_VM=1 "$BLOOD" test "${@:2}" ;;
 esac

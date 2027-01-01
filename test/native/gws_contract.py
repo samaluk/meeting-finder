@@ -268,6 +268,10 @@ class Provider(unittest.TestCase):
         for path, status, mode in (
             ("/api/v1/config", 200, "live"),
             ("/api/sources?kind=chat_space&mode=demo", 200, "demo"),
+            ("/api/sources?kind=chat%5Fspace&%6Dode=d%65mo", 200, "demo"),
+            ("/api/sources?kind=chat_space&%6Dode=demo", 200, "demo"),
+            ("/api/sources?kind=chat_space&mode=demo=live", 400, None),
+            ("/api/sources?kind=chat_space&mode=%FF", 400, None),
             ("/api/sources?kind=chat_space&mode=no", 400, None),
             ("/api/v1/sources?kind=chat_space", 200, "live"),
             ("/api/v1/sources?kind=chat_space", 502, None),

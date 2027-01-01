@@ -80,7 +80,10 @@ fn read_calendar(collection: std.json.Value, id: str) -> Calendar {
             let start = stamp(property(item, "start").unwrap_or(""))
             let end = stamp(property(item, "end").unwrap_or(""))
             if start is .Some(a) && end is .Some(b) && a < b {
-                c.busy.push(Window { start: a / SECOND, end: b / SECOND, start_fraction: a % SECOND, end_fraction: b % SECOND })
+                c.busy.push(Window {
+                    start: a.div_floor(SECOND), end: b.div_floor(SECOND),
+                    start_fraction: a.rem_floor(SECOND), end_fraction: b.rem_floor(SECOND),
+                })
             } else { malformed = true }
         }
     } else { malformed = true }

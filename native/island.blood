@@ -191,9 +191,10 @@ pub fn update_island(mut s: Session, move msg: Message, mut c: web.Cmds<Message>
         .Copied { attempt, ok } => Action { kind: if ok { "copySucceeded" } else { "copyFailed" }, index: attempt },
         .Reply(reply) => {
             s.request = .None
-            match reply {
-                .Ok(r) if r.status >= 200 && r.status < 300 => Action { kind: "response", value: r.text() },
-                _ => Action { kind: "error" },
+            match move reply {
+                .Ok(r) => Action { kind: "response", value: r.text() },
+                .Err(.Status(_, body)) => Action { kind: "error", value: move body },
+                .Err(_) => Action { kind: "error" },
             }
         },
     }
